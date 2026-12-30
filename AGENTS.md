@@ -89,6 +89,8 @@ Hard rules:
 | E2E (needs dev services and Clerk test keys) | `npm run test:e2e` (added in M5.1) |
 | n8n | `docker compose up -d` (needs a `.env`, see `.env.example`) |
 | n8n integration spike | `node n8n/spike/run-spike.mjs` (stack must be up) |
+| Load secrets + Workflow A into n8n | `node scripts/setup-n8n.mjs` (stack must be up, secrets in `.env.convex`) |
+| Workflow A fault-injection check | `node n8n/check-workflow-a.mjs` (stack must be up; restarts n8n twice) |
 
 Before pushing: lint, typecheck, tests and build must pass. If a check cannot run (for example it needs credentials), list it as **not run**, with the reason, in the PR.
 

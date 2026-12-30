@@ -70,7 +70,8 @@ convex/
   convex.config.ts      # typed env declarations
   test.setup.ts         # module map for convex-test (not deployed: two dots in the name)
   users.ts  tools.ts  loans.ts  admin.ts  notifications.ts
-  automation.ts         # outbox delivery action, endpoint handlers' internal mutations
+  automation.ts         # internal mutations behind the /automation/* endpoints
+  outbox.ts             # outbox delivery: deliverEvent action, claim/record, recovery
   http.ts               # httpRouter: /automation/*
   crons.ts              # outbox recovery, nonce cleanup
   seed.ts               # internal seed for fictional data
@@ -81,10 +82,12 @@ convex/
     loanRules.ts        # transitions, overlap, overdue, availability (pure)
     loanView.ts         # shared loan projection (names, flags, no IDs) and participant reads
     signing.ts          # v1 canonical string + HMAC via Web Crypto (pure, default runtime)
+    outboxRules.ts      # backoff, status classification, wire payload for delivery (pure)
     errors.ts           # ConvexError codes + sanitizer
     toolFields.ts       # trim + length bounds for tool text (pure)
 n8n/
-  workflows/request-notification.json · overdue-reminders.json · error-handler.json
+  workflows/workflow-a-request-notifications.json   # M4.2 (overdue-reminders and error-handler come in M4.3)
+  check-workflow-a.mjs             # fault-injection check against the real n8n and a fake Convex
   runners/n8n-task-runners.json   # allow `crypto` builtin for the Code node
   proxy/Caddyfile                  # webhook-only reverse proxy
   spike/                           # M1.2 proof: raw body + HMAC + container-to-host path
