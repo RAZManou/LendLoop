@@ -36,6 +36,8 @@ export function ToolForm({
   const { run, pending, error } = useAction();
   const problem = describeToolProblem(values.name, values.description);
   const touched = values.name !== "" || values.description !== "";
+  const showProblem = touched && problem !== null;
+  const describedBy = showProblem ? "tool-problem" : undefined;
 
   function set<K extends keyof ToolValues>(key: K, value: ToolValues[K]) {
     setDone(false);
@@ -65,6 +67,8 @@ export function ToolForm({
           maxLength={TOOL_NAME_MAX}
           value={values.name}
           onChange={(e) => set("name", e.target.value)}
+          aria-invalid={showProblem}
+          aria-describedby={describedBy}
           className={fieldClass}
         />
       </label>
@@ -96,19 +100,19 @@ export function ToolForm({
           rows={3}
           value={values.description}
           onChange={(e) => set("description", e.target.value)}
+          aria-describedby={describedBy}
           className={fieldClass}
         />
         <span className="text-xs font-normal text-stone-500">
           {values.description.length} / {TOOL_DESCRIPTION_MAX}
         </span>
       </label>
-      {touched && problem && (
-        <p id="tool-problem" className="text-sm text-red-700">
-          {problem}
-        </p>
-      )}
+      {/* Always mounted, so screen readers announce the text when it changes. */}
+      <div aria-live="polite" className="min-h-5 text-sm text-red-700">
+        {showProblem && <p id="tool-problem">{problem}</p>}
+      </div>
       <div className="flex flex-wrap gap-3">
-        <button type="submit" disabled={pending || problem !== null} aria-describedby={touched && problem ? "tool-problem" : undefined} className={buttonClass}>
+        <button type="submit" disabled={pending || problem !== null} className={buttonClass}>
           {pending ? "Saving…" : submitLabel}
         </button>
         {onCancel && (

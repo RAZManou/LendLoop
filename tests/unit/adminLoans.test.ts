@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { countPendingByTool } from "@/lib/adminLoans";
+import { countPendingByTool } from "../../lib/adminLoans";
 
 describe("countPendingByTool", () => {
   test("counts only pending loans, per tool", () => {
