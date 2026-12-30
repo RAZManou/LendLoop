@@ -9,13 +9,18 @@
  */
 
 import type * as admin from "../admin.js";
+import type * as automation from "../automation.js";
+import type * as crons from "../crons.js";
+import type * as http from "../http.js";
 import type * as lib_auth from "../lib/auth.js";
+import type * as lib_automationBodies from "../lib/automationBodies.js";
 import type * as lib_displayName from "../lib/displayName.js";
 import type * as lib_errors from "../lib/errors.js";
 import type * as lib_loanData from "../lib/loanData.js";
 import type * as lib_loanRules from "../lib/loanRules.js";
 import type * as lib_loanView from "../lib/loanView.js";
 import type * as lib_outbox from "../lib/outbox.js";
+import type * as lib_signing from "../lib/signing.js";
 import type * as lib_toolFields from "../lib/toolFields.js";
 import type * as lib_validators from "../lib/validators.js";
 import type * as loans from "../loans.js";
@@ -32,13 +37,18 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   admin: typeof admin;
+  automation: typeof automation;
+  crons: typeof crons;
+  http: typeof http;
   "lib/auth": typeof lib_auth;
+  "lib/automationBodies": typeof lib_automationBodies;
   "lib/displayName": typeof lib_displayName;
   "lib/errors": typeof lib_errors;
   "lib/loanData": typeof lib_loanData;
   "lib/loanRules": typeof lib_loanRules;
   "lib/loanView": typeof lib_loanView;
   "lib/outbox": typeof lib_outbox;
+  "lib/signing": typeof lib_signing;
   "lib/toolFields": typeof lib_toolFields;
   "lib/validators": typeof lib_validators;
   loans: typeof loans;
