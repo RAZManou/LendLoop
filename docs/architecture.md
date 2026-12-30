@@ -145,7 +145,7 @@ Indexes: `by_owner (ownerId)`, `by_status (status)`, `by_status_category (status
 Indexes:
 
 - `by_tool_status (toolId, status, startDate)`: conflict checks and availability
-- `by_borrower (borrowerId)`: My requests
+- `by_borrower_status (borrowerId, status)`: My requests (the `borrowerId` prefix) and the open-pending-request limit
 - `by_lender_status (lenderId, status)`: Incoming requests
 - `by_status_endDate (status, endDate)`: overdue retrieval (`status = approved`, `endDate < today`)
 
@@ -208,12 +208,13 @@ isUpcoming(l)  = l.status = approved ∧ l.startDate > today
 overlaps(a, b) = a.startDate ≤ b.endDate ∧ b.startDate ≤ a.endDate   (inclusive)
 
 toolAvailabilityToday(tool, approvedLoans) =
-  archived                      if tool.status = archived
   overdue (held past due date)  if ∃ overdue loan
   on_loan (until endDate)       if ∃ current loan
   available                     otherwise   (+ nextBookingStart if ∃ upcoming)
 ```
 
+- `archived` is not an availability state: it is the tool's own `status`, and archived tools never reach these views except for their owner.
+- **Tool views** (`listActive`, `listMine`, `get`) carry `availability: { state, until?, nextBookingStart? }`.
 - **Public landing:** the tool is `active` and `available` today, and the projection is `{ name, category }`. No IDs, owners, descriptions or dates.
 - **Request form:** `checkAvailability(toolId, start, end)` returns `{ available, blockedRanges: [{start,end}] }`. The blocked ranges carry no borrower identity.
 - Every query is bounded (`take(N)` or pagination). This is enough for a demo dataset. The production notes describe moving to a denormalized "current loan" pointer, maintained only inside the same mutations.

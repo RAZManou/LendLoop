@@ -180,7 +180,7 @@ Step by step:
 
 ## 5. Authorization: who may do what
 
-`🧪 Implemented & tested` (helpers and tools in M2.1, loan helpers in M2.2)
+`🧪 Implemented & tested` (helpers and tools in M2.1, loans in M2.2)
 
 Every private Convex function starts with one of a few **helpers** in `convex/lib/auth.ts`:
 
@@ -188,12 +188,12 @@ Every private Convex function starts with one of a few **helpers** in `convex/li
 const me = await requireUser(ctx);          // UNAUTHENTICATED if no identity, or no users row
 const me = await requireAdmin(ctx);         // FORBIDDEN unless role === "admin"
 const { user, tool } = await requireToolOwner(ctx, toolId);   // NOT_FOUND, or FORBIDDEN unless me owns it
-const loan = await requireLender(ctx, loanId);      // (M2.2) throws unless me is the loan's lender
+const loan = await requireLender(ctx, loanId);      // NOT_FOUND, or FORBIDDEN unless me is the loan's lender
 ```
 
 - A valid token alone is not enough. `requireUser` also needs a `users` row, because the role lives on that row. A test covers "valid identity, no row".
 - `requireToolOwner` gives **admins no exception**. Editing someone else's listing is not moderation. Admins get dedicated `admin.*` functions instead (M2.3).
-- Errors are `ConvexError`s with a code from a fixed list (`convex/lib/errors.ts`): `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `INVALID_INPUT`, `CONFLICT`, `HAS_OPEN_LOANS`. The messages are fixed text, so an error never echoes what the caller sent. Tests assert the code, not just "it failed".
+- Errors are `ConvexError`s with a code from a fixed list (`convex/lib/errors.ts`): `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `INVALID_INPUT`, `CONFLICT`, `INVALID_TRANSITION`, `LIMIT_REACHED`, `HAS_OPEN_LOANS`. The messages are fixed text, so an error never echoes what the caller sent. Tests assert the code, not just "it failed".
 
 Example: what happens when someone calls `loans.approve({ loanId })`:
 
@@ -220,7 +220,7 @@ The full matrix is in `implementation-plan.md` §6.
 The landing page (`app/page.tsx` → `components/PublicToolList.tsx`) calls **one dedicated public query**, `tools.listPublicAvailable`, which:
 
 1. Reads active tools through the `by_status` index, newest first, capped at 50 results.
-2. Keeps only tools that are **available today** (see §8). *Until M2.2 adds loans, "available" simply means "active"*.
+2. Keeps only tools that are **available today** (see §8). Tools that are on loan or overdue today are left out.
 3. Returns **only** `{ name, category }` for each tool. No ID, no owner, no description, no dates.
 
 Why a *dedicated* query instead of reusing the signed-in catalog query and hiding fields in the UI?
@@ -257,7 +257,7 @@ Why a *dedicated* query instead of reusing the signed-in catalog query and hidin
 
 ## 8. Loans: dates, states, availability and conflicts
 
-`📐 Designed` (built in M2.2)
+`🧪 Implemented & tested` (M2.2). The rules are pure functions in `convex/lib/loanRules.ts`, and the mutations are in `convex/loans.ts`.
 
 ### Dates
 
@@ -310,11 +310,27 @@ What if two approvals happen **at the same moment**? For example, the lender dou
 
 Result: **exactly one** approval wins. No locks are needed; serializable transactions give us this for free. Tests check it.
 
+### The four loan functions (`convex/lib/loanRules.ts` + `convex/loans.ts`)
+
+| Function | Who | Main guards (errors) |
+|---|---|---|
+| `loans.request` | Any signed-in user except the tool's owner | Tool active (`NOT_FOUND`), not your own tool (`FORBIDDEN`), valid dates: start ≥ today, end ≥ start, ≤ 30 days, start ≤ today + 180 days (`INVALID_INPUT`). No overlap with an approved loan, and no second pending request on the same tool (`CONFLICT`). At most 10 open pending requests (`LIMIT_REACHED`) |
+| `loans.approve` | The lender | Loan pending (`INVALID_TRANSITION`). Tool active, start date not passed, no overdue loan on the tool, no overlap with an approved loan (`CONFLICT`) |
+| `loans.decline` | The lender | Loan pending (`INVALID_TRANSITION`) |
+| `loans.markReturned` | The lender | Loan approved (`INVALID_TRANSITION`). Works even if the tool was archived since |
+
+- **The borrower and the lender are never arguments.** The borrower is the caller. The lender is copied from the tool's owner when the request is created.
+- **"Today" is the server's UTC date.** The pure functions take it as a parameter, which is why the unit tests can use fixed dates.
+- **Why at most 10 pending requests can be checked exactly:** the limit itself bounds the read, so the code reads at most 10 rows and never a partial sample.
+- **Seeing availability:** every tool view carries `availability` (`available`, `on_loan` or `overdue`, with the due date or the next booking). `tools.checkAvailability(toolId, start, end)` tells the request form whether a range is free and lists the taken ranges, without any borrower identity.
+- **Stale display:** a query cannot re-run when midnight passes, so a screen left open may show yesterday's availability until the data changes or the page reloads. Display only: every rule is re-checked inside the mutations.
+- **Test limitation:** `convex-test` does not run mutations truly in parallel, so the `Promise.all` race test proves the logic (the second approval sees the first), not Convex's own conflict retry. Convex documents that guarantee.
+
 ---
 
 ## 9. Automation part 1: the outbox
 
-`📐 Designed` (built in M2.2 + M4.2)
+`🧪 Implemented & tested` for writing the rows (M2.2). `📐 Designed` for delivery, retries and recovery (M4.2): until then, rows stay `pending`.
 
 **The problem:**
 
@@ -326,7 +342,7 @@ Result: **exactly one** approval wins. No locks are needed; serializable transac
 1. In the **same mutation** that approves the loan, we also **insert a row** in `automationEvents`:
    - `{ eventId: "loan.approved:<loanId>", state: "pending", recipientId: borrowerId, … }`
    - We also **schedule** the internal action `deliverEvent`.
-2. Because it is one transaction, it is impossible to get an approved loan without its event, or an event without its approved loan.
+2. Because it is one transaction, it is impossible to get an approved loan without its event, or an event without its approved loan. (As of M2.2 every transition writes its row; scheduling `deliverEvent` comes in M4.2, so rows stay `pending` for now.)
 3. `deliverEvent` runs a moment later, outside the transaction:
    - It **claims** the event (state `sending`, with a 60-second lease).
    - It signs the payload and POSTs it to n8n.
