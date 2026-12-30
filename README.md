@@ -38,6 +38,12 @@ Requirements: Node.js 22 (`>=22.12`, see `.nvmrc`) and npm. A Clerk account (fre
    ```sh
    npm run dev
    ```
+6. Make yourself an admin (optional, needed to try admin features from M2.3). Sign in once in the browser so your user row exists. Then, with `npm run dev` still running, in another terminal:
+   ```sh
+   npx convex data users
+   npx convex run users:bootstrapAdmin '{"tokenIdentifier":"<tokenIdentifier of your row>"}'
+   ```
+   There is no button or public function that grants admin, by design.
 
 ### Automation stack (n8n)
 

@@ -126,7 +126,7 @@ The important properties:
 
 ## 4. Authentication: from "Sign in" to a trusted user
 
-`🧪 Implemented & tested` (M1.1). Admin bootstrap (step 5) is built in M2.1.
+`🧪 Implemented & tested` (M1.1, admin bootstrap in M2.1)
 
 ```mermaid
 sequenceDiagram
@@ -163,7 +163,14 @@ Step by step:
    - Two racing first sign-ins cannot create two rows: the lookup and the insert happen in the same mutation, and Convex's OCC re-runs one of them, which then finds the row.
    - Only the display name is copied from Clerk. **No email** is stored.
    - The display name comes from `toDisplayName` (`convex/lib/displayName.ts`), a small pure function: it takes the first usable claim among `name`, `givenName` and `preferredUsername`, trims it, caps it at 60 characters, and skips anything containing `@`, so an email can never slip in. If nothing is usable, it falls back to "Neighbor". An email-only Clerk sign-up has no name claim, so it shows "Neighbor" until a name is set in Clerk.
-5. **Admin bootstrap.** There is deliberately *no button and no public function* that makes someone an admin. The project owner runs a CLI command (`npx convex run users:bootstrapAdmin …`), which calls an **internal** mutation. Browsers cannot call internal functions at all.
+5. **Admin bootstrap.** There is deliberately *no button and no public function* that makes someone an admin. The project owner runs a CLI command, which calls an **internal** mutation (`internal.users.bootstrapAdmin`). Browsers cannot call internal functions at all.
+   - The mutation takes the `tokenIdentifier` of an existing `users` row, so the person must have signed in once. It sets `role: "admin"`, and running it twice changes nothing. An unknown token gives `NOT_FOUND`.
+   - With `npm run dev` running in another terminal:
+     ```sh
+     npx convex data users                      # shows each row, including its tokenIdentifier
+     npx convex run users:bootstrapAdmin '{"tokenIdentifier":"<copy it from the row>"}'
+     ```
+   - A test asserts that `bootstrapAdmin` is not in the public `api` object, and that `ensureCurrentUser` rejects `role` or `isTrustedLender` arguments.
 
 **Why this matters:**
 
@@ -173,16 +180,20 @@ Step by step:
 
 ## 5. Authorization: who may do what
 
-`📐 Designed` (built in M2.1)
+`🧪 Implemented & tested` (helpers and tools in M2.1, loan helpers in M2.2)
 
-Every public Convex function starts with one of a few **helpers** in `convex/lib/auth.ts`:
+Every private Convex function starts with one of a few **helpers** in `convex/lib/auth.ts`:
 
 ```ts
-const me = await requireUser(ctx);          // throws UNAUTHENTICATED if not signed in
-const me = await requireAdmin(ctx);         // throws FORBIDDEN unless role === "admin"
-const tool = await requireToolOwner(ctx, toolId);   // throws unless me owns the tool
-const loan = await requireLender(ctx, loanId);      // throws unless me is the loan's lender
+const me = await requireUser(ctx);          // UNAUTHENTICATED if no identity, or no users row
+const me = await requireAdmin(ctx);         // FORBIDDEN unless role === "admin"
+const { user, tool } = await requireToolOwner(ctx, toolId);   // NOT_FOUND, or FORBIDDEN unless me owns it
+const loan = await requireLender(ctx, loanId);      // (M2.2) throws unless me is the loan's lender
 ```
+
+- A valid token alone is not enough. `requireUser` also needs a `users` row, because the role lives on that row. A test covers "valid identity, no row".
+- `requireToolOwner` gives **admins no exception**. Editing someone else's listing is not moderation. Admins get dedicated `admin.*` functions instead (M2.3).
+- Errors are `ConvexError`s with a code from a fixed list (`convex/lib/errors.ts`): `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `INVALID_INPUT`, `CONFLICT`, `HAS_OPEN_LOANS`. The messages are fixed text, so an error never echoes what the caller sent. Tests assert the code, not just "it failed".
 
 Example: what happens when someone calls `loans.approve({ loanId })`:
 
@@ -224,15 +235,20 @@ Why a *dedicated* query instead of reusing the signed-in catalog query and hidin
 
 ## 7. Tools and listings
 
-`📐 Designed` (built in M2.1)
+`🧪 Implemented & tested` (M2.1, except the admin path, built in M2.3)
 
 - **Create:**
   - `tools.create({ name, category, condition, description })`. The owner is the caller, always.
   - Lengths are bounded (name 2–80 chars, description ≤ 500), and category and condition come from fixed lists.
-- **Edit:** owner only, and only the fields above. Status, owner and timestamps cannot be patched by the client.
+  - `v.string()` cannot express a length, so `parseToolText` (`convex/lib/toolFields.ts`) trims first and then checks the bounds. `"  a "` is therefore too short.
+- **Edit:** `tools.update`, owner only, and only the fields above. Status, owner and timestamps are not arguments, and the validator rejects any extra field, so a client cannot send them. An archived tool cannot be edited (`CONFLICT`).
+- **Read:**
+  - `tools.listActive` (optional category filter) and `tools.listMine` (the caller's own tools, archived ones included) return at most 100 rows.
+  - `tools.get` hides an archived tool from everyone but its owner, answering `NOT_FOUND` as if it never existed.
+  - All three return an explicit projection: the owner's display name and trust flag, and an `isOwner` boolean. The owner's ID is never sent.
 - **Remove = archive (soft delete).** Rows are never physically deleted, so loan history always points at a real tool.
-  - **The owner** may archive only if the tool has **no pending or approved loans**. Otherwise they get a clear error ("resolve open requests first").
-  - **An admin** may archive any tool:
+  - **The owner** may archive only if the tool has **no pending or approved loans**. Otherwise they get `HAS_OPEN_LOANS`. Archiving twice is harmless.
+  - **An admin** may archive any tool (built in M2.3):
     - Its **pending** requests are auto-declined (`reason: listing_removed`), and the borrowers are notified.
     - Its **approved** loans are kept, so the lender can still confirm the return. History is preserved.
 - **Trusted Lender:** a boolean on the owner's `users` row, set only by admins. Authenticated views show a badge next to the owner's name.

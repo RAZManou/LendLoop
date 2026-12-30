@@ -1,7 +1,8 @@
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
-import { mutation, query } from "./_generated/server";
+import { internalMutation, mutation, query } from "./_generated/server";
 import { getCurrentUser, requireIdentity } from "./lib/auth";
+import { appError } from "./lib/errors";
 import { toDisplayName } from "./lib/displayName";
 import { userRole } from "./lib/validators";
 
@@ -58,5 +59,26 @@ export const current = query({
   handler: async (ctx) => {
     const user = await getCurrentUser(ctx);
     return user === null ? null : toCurrentUserView(user);
+  },
+});
+
+// The only way to create an admin. It is internal, so no browser can call it.
+// The owner runs it from their terminal after signing in once:
+//   npx convex run users:bootstrapAdmin '{"tokenIdentifier":"<value from users table>"}'
+export const bootstrapAdmin = internalMutation({
+  args: { tokenIdentifier: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_tokenIdentifier", (q) => q.eq("tokenIdentifier", args.tokenIdentifier))
+      .unique();
+    if (user === null) {
+      throw appError("NOT_FOUND");
+    }
+    if (user.role !== "admin") {
+      await ctx.db.patch("users", user._id, { role: "admin", updatedAt: Date.now() });
+    }
+    return null;
   },
 });

@@ -1,3 +1,4 @@
+import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { appError } from "./errors";
 
@@ -20,4 +21,42 @@ export async function getCurrentUser(ctx: QueryCtx) {
     .query("users")
     .withIndex("by_tokenIdentifier", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
     .unique();
+}
+
+// First line of every private function. A valid token is not enough: the
+// caller also needs a `users` row, which `users.ensureCurrentUser` creates
+// after sign-in. Without the row there is no role to check.
+export async function requireUser(ctx: QueryCtx): Promise<Doc<"users">> {
+  const user = await getCurrentUser(ctx);
+  if (user === null) {
+    throw appError("UNAUTHENTICATED");
+  }
+  return user;
+}
+
+// Roles live in Convex, never in the token or in Clerk metadata.
+export async function requireAdmin(ctx: QueryCtx): Promise<Doc<"users">> {
+  const user = await requireUser(ctx);
+  if (user.role !== "admin") {
+    throw appError("FORBIDDEN");
+  }
+  return user;
+}
+
+// Ownership is checked against the stored `ownerId`, so guessing a tool ID
+// gets an attacker nothing. Admins get no exception: editing someone's
+// listing is not moderation (admins use `admin.*` functions for that).
+export async function requireToolOwner(
+  ctx: QueryCtx,
+  toolId: Id<"tools">,
+): Promise<{ user: Doc<"users">; tool: Doc<"tools"> }> {
+  const user = await requireUser(ctx);
+  const tool = await ctx.db.get("tools", toolId);
+  if (tool === null) {
+    throw appError("NOT_FOUND");
+  }
+  if (tool.ownerId !== user._id) {
+    throw appError("FORBIDDEN");
+  }
+  return { user, tool };
 }
