@@ -1,0 +1,546 @@
+# How LendLoop works — a guided tour
+
+This document explains, in plain language and in detail, **how every piece of LendLoop is connected and why it is built this way**. It is written so that you can rebuild the reasoning yourself and defend it in an interview.
+
+`architecture.md` is the compact reference (tables, fields, indexes). This file is the story behind it.
+
+> **Implementation status:** everything below is the agreed **design**. Each section carries a status tag that is updated as code lands:
+> `📐 Designed` (not built yet) · `🧪 Implemented & tested` · `🔌 Verified end-to-end`.
+
+---
+
+## Table of contents
+
+1. [The big picture](#1-the-big-picture)
+2. [The four building blocks](#2-the-four-building-blocks)
+3. [Convex concepts you need](#3-convex-concepts-you-need)
+4. [Authentication: from "Sign in" to a trusted user](#4-authentication-from-sign-in-to-a-trusted-user)
+5. [Authorization: who may do what](#5-authorization-who-may-do-what)
+6. [The public landing page](#6-the-public-landing-page)
+7. [Tools and listings](#7-tools-and-listings)
+8. [Loans: dates, states, availability and conflicts](#8-loans-dates-states-availability-and-conflicts)
+9. [Automation part 1: the outbox](#9-automation-part-1-the-outbox)
+10. [Automation part 2: signing requests (HMAC v1)](#10-automation-part-2-signing-requests-hmac-v1)
+11. [Workflow A: request notifications, step by step](#11-workflow-a-request-notifications-step-by-step)
+12. [Workflow B: daily overdue reminders, step by step](#12-workflow-b-daily-overdue-reminders-step-by-step)
+13. [When things go wrong: retries, recovery, the error workflow and replay](#13-when-things-go-wrong-retries-recovery-the-error-workflow-and-replay)
+14. [Local setup: what runs where and how they reach each other](#14-local-setup-what-runs-where-and-how-they-reach-each-other)
+15. [Where secrets and configuration live](#15-where-secrets-and-configuration-live)
+16. [Glossary](#16-glossary)
+
+---
+
+## 1. The big picture
+
+`📐 Designed`
+
+LendLoop is a small marketplace with three kinds of people:
+
+- **Visitors** (not signed in) can see which tools are available, showing only the name and category.
+- **Users** (signed in) list their own tools, borrow other people's tools, and approve, decline or close loans on their own tools.
+- **Admins** can moderate: remove listings, see all loans, and mark trusted lenders.
+
+Behind the scenes, an automation system (n8n) sends a **mock notification** whenever a loan changes, and sends a **daily reminder** to anyone holding a tool past its due date.
+
+```mermaid
+flowchart LR
+    B["Browser<br/>(Next.js UI)"] -- "1. sign in" --> CL["Clerk"]
+    CL -- "2. short-lived JWT" --> B
+    B -- "3. queries & mutations + JWT<br/>(WebSocket)" --> CX["Convex<br/>(database + business logic)"]
+    CX -- "4. signed webhook" --> N["n8n"]
+    N -- "5. signed write-back" --> CX
+    CX -- "6. live update" --> B
+```
+
+The key design idea, in one sentence:
+
+> **Convex is the only place where decisions are made and data is stored.** Next.js shows things, Clerk says *who* you are, and n8n turns events into messages. None of them can change business state except by asking Convex, and Convex checks every request.
+
+---
+
+## 2. The four building blocks
+
+`📐 Designed`
+
+### Next.js (the UI)
+
+- It uses the **App Router** (`app/` folder): each folder is a route, `layout.tsx` wraps pages, and `page.tsx` is the page.
+- Most interactive pages are **client components** (`"use client"`). They call Convex through React hooks: `useQuery` to read and `useMutation` to write.
+- `proxy.ts` (called `middleware.ts` before Next 16) runs Clerk's `clerkMiddleware()` on every request. It keeps the Clerk session cookie fresh and **redirects** signed-out visitors away from app pages.
+  - That redirect is **only convenience (UX)**. The real protection is in Convex; see §5.
+- Next.js has **no API routes for business logic**, which means there is no second backend to secure.
+
+### Clerk (identity)
+
+- It handles sign-up, sign-in, passwords and email codes, and sessions.
+- It issues a **JWT** (a signed token) that proves "this request comes from Clerk user `user_abc`".
+- We **do not** store roles in Clerk. Clerk answers *who*; Convex decides *what they may do*.
+
+### Convex (database + backend)
+
+- It is a hosted (or, for us, **local**) backend that holds the **tables**, and the **functions** that read and write them.
+- Every rule lives in its functions: who may approve a loan, whether dates overlap, whether a tool is available.
+- It pushes changes to the browser in real time. When a loan is approved, the borrower's screen updates without a refresh.
+
+### n8n (workflow automation)
+
+- It is a visual workflow tool, self-hosted in Docker.
+- We use it for three workflows:
+  - **A**: turn loan events into notifications.
+  - **B**: send daily overdue reminders.
+  - **Error**: report failures.
+- n8n is treated as an **external, partly trusted service**. It must prove its identity on every call, and Convex never lets it pick *who* gets a notification.
+
+---
+
+## 3. Convex concepts you need
+
+`📐 Designed`
+
+Convex has **five kinds of functions**. Choosing the right one is a big part of the design.
+
+| Kind | Can read DB | Can write DB | Can call the internet | Transactional | Used for |
+|---|---|---|---|---|---|
+| `query` | ✅ | ❌ | ❌ | ✅ (consistent snapshot) | Reading data for the UI; **reactive** |
+| `mutation` | ✅ | ✅ | ❌ | ✅ **all-or-nothing** | Every state change (create tool, approve loan, …) |
+| `action` | via `runQuery`/`runMutation` | via `runMutation` | ✅ `fetch` | ❌ | Calling n8n |
+| `httpAction` | via `runQuery`/`runMutation` | via `runMutation` | ✅ | ❌ | Endpoints n8n calls (`/automation/*`) |
+| `internalQuery` / `internalMutation` / `internalAction` | same as above | | | | Functions **browsers can never call**: automation, seed, admin bootstrap |
+
+The important properties:
+
+- **Mutations are transactions.** If anything throws halfway, *nothing* is saved. This is what makes "change the loan **and** record the notification event" safe: either both happen or neither does.
+- **Mutations are serializable, using optimistic concurrency control (OCC).**
+  - Convex records which data each mutation **read**.
+  - If two mutations conflict (one wrote something the other read), Convex commits one of them and **automatically re-runs** the other against the new data.
+  - Section 8 uses this to prevent double bookings.
+- **Queries are reactive.** The browser *subscribes* to a query, and Convex re-runs it whenever data it depends on changes, then pushes the new result over the WebSocket.
+- **Actions are not transactional**, and a scheduled action runs **at most once**. That is why we never rely on an action alone for anything important; §9 explains the outbox that makes it safe.
+- **Validators** (`v.string()`, `v.id("tools")`, …) check every argument *before* our code runs, and reject unknown fields.
+- **Indexes** make lookups fast and bounded, for example "all approved loans of tool X ordered by start date".
+- **Scheduler and crons.**
+  - `ctx.scheduler.runAfter(0, fn, args)` inside a mutation schedules `fn` **only if the mutation commits**.
+  - `crons.ts` runs functions on a timer; we use one for recovery.
+
+---
+
+## 4. Authentication: from "Sign in" to a trusted user
+
+`📐 Designed` (built in M1.1)
+
+```mermaid
+sequenceDiagram
+    participant U as Browser
+    participant CK as Clerk
+    participant CX as Convex
+    U->>CK: Click "Sign in to lend or borrow" → sign in
+    CK-->>U: Session cookie
+    U->>CK: ConvexProviderWithClerk asks for a JWT (audience "convex")
+    CK-->>U: JWT signed by Clerk (expires quickly, auto-refreshed)
+    U->>CX: WebSocket: auth token = JWT
+    CX->>CK: (cached) fetch Clerk's public keys from the issuer domain
+    CX->>CX: Verify signature, issuer, audience, expiry
+    U->>CX: mutation users.ensureCurrentUser()
+    CX->>CX: identity.tokenIdentifier → find or create users row (role = "user")
+    CX-->>U: { displayName, role, isTrustedLender }
+```
+
+Step by step:
+
+1. **The Clerk ↔ Convex link** is configured once, on both sides:
+   - **Clerk dashboard:** "Activate Convex integration". Clerk then issues tokens meant for Convex.
+   - **Convex (`convex/auth.config.ts`):** "trust tokens issued by `CLERK_JWT_ISSUER_DOMAIN` with `applicationID: "convex"`."
+2. **In the browser**, `app/layout.tsx` wraps everything in `<ClerkProvider>` and then `<ConvexProviderWithClerk>`. The second provider gets a fresh JWT from Clerk automatically and attaches it to the Convex connection.
+3. **In every Convex function**, `ctx.auth.getUserIdentity()` returns the **verified** identity (or `null`). It contains `tokenIdentifier`, a stable, unique string made of the issuer plus the Clerk user ID.
+4. **Our own `users` table** maps `tokenIdentifier` to `{ displayName, role, isTrustedLender }`.
+   - On first sign-in, `ensureCurrentUser` creates the row with `role: "user"`.
+   - Only the display name is copied from Clerk. **No email** is stored.
+5. **Admin bootstrap.** There is deliberately *no button and no public function* that makes someone an admin. The project owner runs a CLI command (`npx convex run users:bootstrapAdmin …`), which calls an **internal** mutation. Browsers cannot call internal functions at all.
+
+**Why this matters:**
+
+- Even if someone edits the JavaScript in their browser, they cannot change who they are (the JWT is signed by Clerk) or what role they have (the role sits in Convex, and only internal or admin code writes it).
+
+---
+
+## 5. Authorization: who may do what
+
+`📐 Designed` (built in M2.1)
+
+Every public Convex function starts with one of a few **helpers** in `convex/lib/auth.ts`:
+
+```ts
+const me = await requireUser(ctx);          // throws UNAUTHENTICATED if not signed in
+const me = await requireAdmin(ctx);         // throws FORBIDDEN unless role === "admin"
+const tool = await requireToolOwner(ctx, toolId);   // throws unless me owns the tool
+const loan = await requireLender(ctx, loanId);      // throws unless me is the loan's lender
+```
+
+Example: what happens when someone calls `loans.approve({ loanId })`:
+
+1. The validator checks that `loanId` is a valid `loans` ID. Anything else is rejected before our code runs.
+2. `requireUser`: is there a verified identity, and a `users` row for it?
+3. Load the loan: does it exist? Is `loan.lenderId === me._id`? If not, `FORBIDDEN`. **Admins get no exception here.** Admin is a moderation role, not a "do anything" role.
+4. Is the transition allowed (`pending → approved`)? If not, `INVALID_TRANSITION`.
+5. Business guards: tool still active, no overlapping approved loan, no overdue loan on this tool, start date not in the past.
+6. Write the change **and** the outbox event, in the same transaction.
+
+Notice what the client **never** sends:
+
+- A user ID, a role, a lender ID or a recipient. The server works all of these out.
+- So a malicious client cannot claim "I am the lender" (privilege escalation), or act on someone else's loan by guessing an ID (IDOR/BOLA).
+
+The full matrix is in `implementation-plan.md` §6.
+
+---
+
+## 6. The public landing page
+
+`📐 Designed` (built in M1.1, polished in M3.1)
+
+The landing page calls **one dedicated public query**, `tools.listPublicAvailable`, which:
+
+1. Reads active tools through an index, with a bounded number of results.
+2. Keeps only tools that are **available today** (see §8).
+3. Returns **only** `{ name, category }` for each tool. No ID, no owner, no description, no dates.
+
+Why a *dedicated* query instead of reusing the signed-in catalog query and hiding fields in the UI?
+
+- Whatever a query returns travels over the network, and anyone can read it in the browser's dev tools.
+- Hiding a field in the React component does not protect it. The only real protection is **not sending it at all**.
+- A test asserts the exact shape of each returned object.
+
+---
+
+## 7. Tools and listings
+
+`📐 Designed` (built in M2.1)
+
+- **Create:**
+  - `tools.create({ name, category, condition, description })`. The owner is the caller, always.
+  - Lengths are bounded (name 2–80 chars, description ≤ 500), and category and condition come from fixed lists.
+- **Edit:** owner only, and only the fields above. Status, owner and timestamps cannot be patched by the client.
+- **Remove = archive (soft delete).** Rows are never physically deleted, so loan history always points at a real tool.
+  - **The owner** may archive only if the tool has **no pending or approved loans**. Otherwise they get a clear error ("resolve open requests first").
+  - **An admin** may archive any tool:
+    - Its **pending** requests are auto-declined (`reason: listing_removed`), and the borrowers are notified.
+    - Its **approved** loans are kept, so the lender can still confirm the return. History is preserved.
+- **Trusted Lender:** a boolean on the owner's `users` row, set only by admins. Authenticated views show a badge next to the owner's name.
+
+---
+
+## 8. Loans: dates, states, availability and conflicts
+
+`📐 Designed` (built in M2.2)
+
+### Dates
+
+- All loan dates are **UTC date-only strings**, `YYYY-MM-DD`. There are no times and no time zones, which removes a whole class of bugs.
+- **End dates are inclusive.** A loan from `2027-01-10` to `2027-01-12` covers three days.
+- **"Today" is computed on the server, in UTC.** The browser's clock is never trusted.
+- A loan becomes **overdue on the day after its end date**: `endDate < today`.
+
+### States
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending: borrower requests
+    pending --> approved: lender approves
+    pending --> declined: lender declines (or admin removes listing)
+    approved --> returned: lender confirms return
+```
+
+- **Overdue is not a state.** It is **computed**: `approved`, not returned, and `endDate < today`.
+  - If overdue were a stored state, something would have to flip it every night, and it could drift.
+  - Computing it means it is always correct.
+- `declined` and `returned` are final, historical records.
+
+### Availability (also computed, never a stored boolean)
+
+For a tool, looking at its approved, unreturned loans:
+
+| Situation | Shown as |
+|---|---|
+| Archived | not listed |
+| Some loan is overdue | "Overdue — not back yet" |
+| Some loan covers today | "On loan until <endDate>" |
+| Only future bookings | "Available" (+ "next booked from <date>") |
+| No approved loans | "Available" |
+
+A future booking does **not** make a tool look unavailable today. Whether a *specific date range* is free is a separate check, done when you request or approve.
+
+### Preventing double bookings (the most important rule)
+
+- **Requests may overlap.** Two people can both ask for the same weekend.
+- The decision happens at **approval**. `approve` looks up all approved, unreturned loans of the tool (through the `by_tool_status` index) and rejects the approval if any of them overlaps the requested range: `a.start ≤ b.end AND b.start ≤ a.end`.
+- It also rejects approval if the tool is **currently overdue**: someone still has it, so promising it to someone else would be wrong.
+
+What if two approvals happen **at the same moment**? For example, the lender double-clicks on two different overlapping requests from two tabs:
+
+1. Both `approve` mutations read the tool's approved loans: none overlap yet.
+2. Mutation 1 commits and inserts an approved loan.
+3. Mutation 2 tries to commit. Convex sees that the data it **read** (the approved loans of this tool) has changed since it read it, and **re-runs** it.
+4. On the re-run, mutation 2 sees the new approved loan and fails with `CONFLICT`.
+
+Result: **exactly one** approval wins. No locks are needed; serializable transactions give us this for free. Tests check it.
+
+---
+
+## 9. Automation part 1: the outbox
+
+`📐 Designed` (built in M2.2 + M4.2)
+
+**The problem:**
+
+- When a loan is approved, we want n8n to notify the borrower. But a mutation **cannot call the internet**.
+- And even if it could, what if n8n is down at that moment? We must not lose the notification, and we must not roll back the approval because of it.
+
+**The solution is the transactional outbox pattern:**
+
+1. In the **same mutation** that approves the loan, we also **insert a row** in `automationEvents`:
+   - `{ eventId: "loan.approved:<loanId>", state: "pending", recipientId: borrowerId, … }`
+   - We also **schedule** the internal action `deliverEvent`.
+2. Because it is one transaction, it is impossible to get an approved loan without its event, or an event without its approved loan.
+3. `deliverEvent` runs a moment later, outside the transaction:
+   - It **claims** the event (state `sending`, with a 60-second lease).
+   - It signs the payload and POSTs it to n8n.
+4. When n8n has written the notification back (Workflow A, §11), the event becomes `delivered`.
+5. If the HTTP call fails, the event goes back to `pending` with a later `nextAttemptAt` (backoff: 30 s, 2 min, 8 min, 32 min). After 5 attempts it becomes `failed`, which is visible to admins and replayable.
+
+**Why the `eventId` is `<type>:<loanId>`:**
+
+- Each loan can be approved only once, declined only once, and so on. The ID is therefore **naturally unique and deterministic**.
+- Every retry of the same event carries the same ID, so the receiver can recognize duplicates.
+
+---
+
+## 10. Automation part 2: signing requests (HMAC v1)
+
+`📐 Designed` (built in M4.1, spike in M1.2)
+
+**The problem:**
+
+- The n8n webhook URL and the Convex `/automation/*` URLs are reachable over the network.
+- Without protection, anyone who learns a URL could fake a notification, or fetch the list of overdue loans.
+
+**The solution:**
+
+- Each side holds a **shared secret**, with one secret per direction.
+- Every request carries a **signature** that only a holder of the secret can produce.
+
+How a signature is made (sender side):
+
+```text
+1. bodyHash  = SHA-256 of the exact body bytes, written as hex
+2. canonical = "v1\nPOST\n/automation/reminders\n1767250000\n9f2c…(nonce)\n" + bodyHash
+3. signature = HMAC-SHA256(secret, canonical), written as hex
+4. Send headers:
+     X-LendLoop-Timestamp: 1767250000
+     X-LendLoop-Nonce:     9f2c…
+     X-LendLoop-Signature: v1=<signature>
+```
+
+How it is checked (receiver side), **before** the body is even parsed:
+
+1. Is the body small enough (≤ 16 KiB)? Are all headers present?
+2. Is the timestamp within 5 minutes of now? This stops an old captured request from being replayed later.
+3. Recompute the signature from the received bytes and compare it **in constant time**.
+   - A normal `===` compare stops at the first differing character, and the timing difference can leak information.
+4. *(n8n → Convex only)* Has this nonce been seen before? If yes, it is a replay, and the request is rejected. Otherwise the nonce is stored.
+5. Only now: parse the JSON, validate its fields, and do the work.
+
+Why each part exists:
+
+| Part | Protects against |
+|---|---|
+| HMAC with a secret | Forged requests |
+| Body hash inside the signature | Someone changing the body in transit |
+| Method + path inside the signature | Re-using a valid signature on a different endpoint |
+| Timestamp | Replaying an old request |
+| Nonce | Replaying a fresh request within the 5-minute window |
+| Separate secret per direction | A leak of one side's secret letting an attacker impersonate the other side |
+| `v1=` prefix | Changing the algorithm later without ambiguity |
+
+**Retries:**
+
+- A retry is a **new transport attempt**, so it gets a **new nonce, timestamp and signature**.
+- The **business ID** (`eventId`) stays the same. That is how duplicates are recognized.
+
+---
+
+## 11. Workflow A: request notifications, step by step
+
+`📐 Designed` (built in M4.2)
+
+Example: a lender approves Bob's request for the cordless drill.
+
+```mermaid
+sequenceDiagram
+    participant L as Lender (browser)
+    participant CX as Convex
+    participant N as n8n (Workflow A)
+    L->>CX: loans.approve(loanId)
+    CX->>CX: checks → loan.status = approved<br/>+ insert event "loan.approved:<loanId>" (pending)<br/>+ schedule deliverEvent — all in ONE transaction
+    CX-->>L: OK (UI updates live)
+    CX->>CX: deliverEvent: claim event (sending, attempt 1)
+    CX->>N: POST /webhook/lendloop/request-events (signed)
+    N->>N: verify signature, timestamp, schema
+    N->>N: build message "Your request for Cordless drill (Jan 10 → Jan 12) was approved."
+    N->>CX: POST /automation/notifications { eventId, message } (signed)
+    CX->>CX: ONE mutation: nonce check → notification exists for eventId?<br/>no → insert notification (recipient = event.recipientId) + event = delivered
+    CX-->>N: 200 { status: "delivered" }
+    N-->>CX: 200 (reply to the original webhook)
+    Note over L,CX: Bob sees the notification appear on his Notifications page
+```
+
+What the webhook payload contains, and why it stays so small:
+
+- `eventId`, `type` and `occurredAt`.
+- Opaque references `loanRef` and `recipientRef`: database IDs, meaningless outside Convex.
+- `toolName`, `startDate` and `endDate`, the only things needed to write the message.
+- **No names, emails, descriptions or full records.** If n8n's execution logs leak, they reveal almost nothing.
+
+**Recipients:**
+
+| Event | Recipient |
+|---|---|
+| `loan.requested` | The lender |
+| `loan.approved`, `loan.declined`, `loan.returned` | The borrower |
+
+The recipient is decided **by Convex** when the event is created, and stored on the event. n8n cannot change it.
+
+**Duplicates:**
+
+- Suppose n8n's reply to Convex is lost, and Convex re-sends the same event.
+- n8n writes back again with the same `eventId`. Convex finds the existing notification and answers `duplicate`.
+- **No second notification is created.**
+
+**Out-of-order delivery:**
+
+- Each notification describes one past event, and the UI shows the loan's **current** status next to it.
+- So a late "request received" never overwrites "approved".
+
+> **What "exactly once" honestly means here:**
+> - *Recording* a notification is exactly-once per `eventId`, guaranteed by a unique-key check inside one transaction.
+> - The *HTTP calls* are at-least-once: they may be repeated.
+> - With a real email provider, a repeated call could send a second email, unless the provider supports idempotency keys. That is why we chose a mock channel stored in Convex.
+
+---
+
+## 12. Workflow B: daily overdue reminders, step by step
+
+`📐 Designed` (built in M4.3)
+
+```mermaid
+sequenceDiagram
+    participant S as n8n Schedule (07:00 UTC)
+    participant CX as Convex
+    S->>CX: POST /automation/overdue/list { cursor: null, limit: 50 } (signed)
+    CX-->>S: { asOf: "2027-01-15", items: [{ loanRef, toolName, endDate, daysOverdue }], nextCursor }
+    loop for each item (and next pages)
+        S->>CX: POST /automation/reminders { loanRef, message } (signed)
+        CX->>CX: ONE mutation: still approved & unreturned & overdue?<br/>key = overdue:<loanId>:2027-01-15 exists?
+        CX-->>S: recorded | duplicate | skipped(not_overdue)
+    end
+```
+
+- **One reminder per loan per UTC day.**
+  - The key `overdue:<loanId>:<today>` is computed by Convex.
+  - Running the workflow twice the same day, or retrying, returns `duplicate` and creates nothing new.
+- **Re-checking right before writing:**
+  - The lender might confirm the return *between* the fetch and the write-back.
+  - The reminder mutation re-reads the loan. If it is no longer overdue, it answers `skipped`.
+  - Because mutations are serializable, there is no in-between moment where both could be true.
+- **Pagination:** the list is bounded (`limit ≤ 100`) and returns a cursor, so a large backlog is processed page by page.
+- **Manual test path:** the workflow also has a Manual Trigger, so you can run it now instead of waiting for 07:00.
+
+---
+
+## 13. When things go wrong: retries, recovery, the error workflow and replay
+
+`📐 Designed` (built in M4.2–M4.3)
+
+| Failure | What happens |
+|---|---|
+| n8n is down or times out (Convex → n8n) | The event goes back to `pending` with backoff and is retried with the **same `eventId`**. After 5 attempts it becomes `failed` |
+| n8n answers 401/400 (bad signature or schema) | **Not retried**, since retrying would never help. It becomes `failed` immediately, with a sanitized error |
+| The Convex action crashes mid-send | The event stays `sending` until its lease expires. The **recovery cron** (every 5 min) puts it back to `pending` |
+| Convex is down when n8n writes back | n8n retries 3 times (2 s, 4 s, 8 s), then fails and answers 5xx to Convex. Convex then retries the whole event later |
+| n8n gets a 4xx from Convex | It stops immediately (not retryable) and the **error workflow** fires |
+| Any n8n workflow fails in production mode | The **Error Trigger** workflow posts a sanitized summary (workflow name, execution ID, failed node, short message) to `/automation/workflow-failures`. Admins see it |
+| An event ended in `failed` | An admin clicks **Replay**: it goes back to `pending` with attempts reset and the **same `eventId`**, so the write-back stays idempotent |
+
+**Demonstrating failures:**
+
+- n8n's Error Trigger does **not** fire for manual "test" executions.
+- To show failure handling, we use a **dev-only fault-injection switch** in Convex (off by default). It makes the write-back endpoint answer 503 a set number of times, and we trigger the workflow through its real (production) path.
+
+---
+
+## 14. Local setup: what runs where and how they reach each other
+
+`📐 Designed` (verified in M1.2)
+
+We chose a **local Convex deployment**, so everything runs on your machine:
+
+| Process | Where | Address |
+|---|---|---|
+| Next.js dev server | Host | `http://localhost:3000` |
+| Convex local backend (client API) | Host (started by `npx convex dev --local`) | `http://127.0.0.1:3210` |
+| Convex HTTP actions (`/automation/*`) | Host | `http://127.0.0.1:3211` |
+| n8n editor | Docker, published on localhost only | `http://127.0.0.1:5678` |
+| Webhook-only proxy → n8n | Docker | `http://127.0.0.1:5680/webhook/lendloop/*` |
+| n8n task runners (Code-node sandbox) | Docker | internal only |
+
+Connections:
+
+- **Browser → Convex:** WebSocket to `127.0.0.1:3210`.
+- **Convex → n8n:** the Convex backend runs on the host and calls `http://127.0.0.1:5680/webhook/lendloop/request-events`, the proxy that forwards **only** webhook paths. The n8n editor is never on the webhook path.
+- **n8n → Convex:** from inside Docker, "localhost" means the container itself, so n8n needs a route to the host.
+  - The plan is `host.docker.internal` (`extra_hosts: host-gateway`).
+  - ⚠️ On Linux this only works if the Convex local backend listens on an address that the Docker bridge can reach. **M1.2 verifies this.** If it does not, the fallback is a small forwarding sidecar, or host networking for n8n. The result will be recorded here.
+
+---
+
+## 15. Where secrets and configuration live
+
+`📐 Designed`
+
+| Value | Secret? | Lives in |
+|---|---|---|
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | No (public by design) | `.env.local` |
+| `CLERK_SECRET_KEY` | **Yes** | `.env.local` (gitignored). Used by Clerk's server code in Next.js only |
+| `NEXT_PUBLIC_CONVEX_URL` | No | `.env.local` (written by `npx convex dev`) |
+| `CLERK_JWT_ISSUER_DOMAIN` | No | Convex env var |
+| `N8N_REQUEST_EVENTS_WEBHOOK_URL` | No | Convex env var |
+| `LENDLOOP_TO_N8N_SECRET` | **Yes** | Convex env var + n8n Crypto credential |
+| `N8N_TO_LENDLOOP_SECRET` | **Yes** | Convex env var + n8n Crypto credential |
+| `N8N_ENCRYPTION_KEY`, `N8N_RUNNERS_AUTH_TOKEN` | **Yes** | `.env` for Docker Compose (gitignored) |
+
+Rules:
+
+- Anything starting with `NEXT_PUBLIC_` is bundled into the browser JavaScript, so it is **never** used for a secret.
+- Exported n8n workflow JSON contains credential *references*, never values. A CI check enforces this.
+- The GitHub repository is **public**, so `.env.example` holds placeholders only.
+
+The final list, with exact names, is maintained in the README once the code exists.
+
+---
+
+## 16. Glossary
+
+| Term | Meaning |
+|---|---|
+| **JWT** | JSON Web Token: a signed piece of JSON that proves identity. Clerk signs it, and Convex verifies it with Clerk's public key |
+| **tokenIdentifier** | A stable, unique ID for a user across issuers (`<issuer>\|<clerk user id>`) |
+| **RBAC** | Role-based access control (`user` vs `admin`) |
+| **IDOR / BOLA** | Insecure direct object reference / broken object-level authorization: accessing someone else's data by changing an ID |
+| **Mass assignment** | A client sneaking extra fields (like `role: "admin"`) into an update |
+| **OCC** | Optimistic concurrency control: run without locks, then detect conflicts at commit and retry |
+| **Outbox** | A table of "things to send", written in the same transaction as the business change, then delivered asynchronously |
+| **Idempotency key** | A unique key for an operation, so repeating it has no extra effect |
+| **HMAC** | Hash-based message authentication code: a signature made with a shared secret |
+| **Nonce** | A random value used once, to detect replayed requests |
+| **Lease** | A time-limited claim on work. If the worker dies, the lease expires and the work can be retried |
+| **Backoff** | Waiting longer between successive retries |
+| **Projection** | Choosing exactly which fields a query returns |

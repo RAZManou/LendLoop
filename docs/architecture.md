@@ -238,14 +238,14 @@ toolAvailabilityToday(tool, approvedLoans) =
 
 ## 6. Local runtime topology (planned)
 
-**Option A, recommended for review:** a local Convex deployment.
+**Chosen (owner decision, 2026-12-30): a local Convex deployment.**
 
 - `npx convex dev --local` runs the backend on the host.
 - n8n, in Docker, reaches Convex HTTP actions through `host.docker.internal` (`extra_hosts: host-gateway` on Linux).
 - Convex reaches n8n at `http://127.0.0.1:5680/webhook/lendloop/...`, the webhook-only proxy. The editor at `127.0.0.1:5678` is never part of the webhook path.
 - No tunnel is needed. M4 verifies this network path.
 
-**Option B:** a cloud Convex dev deployment.
+**Alternative (documented only):** a cloud Convex dev deployment.
 
 - Convex cannot reach `localhost`. An optional `tunnel` Compose profile (Cloudflare quick tunnel) exposes **only** the reverse proxy, which forwards only `/webhook/lendloop/*`.
 - The n8n editor stays bound to `127.0.0.1:5678`.
