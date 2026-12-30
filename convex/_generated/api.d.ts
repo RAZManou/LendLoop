@@ -8,15 +8,18 @@
  * @module
  */
 
+import type * as admin from "../admin.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_displayName from "../lib/displayName.js";
 import type * as lib_errors from "../lib/errors.js";
 import type * as lib_loanData from "../lib/loanData.js";
 import type * as lib_loanRules from "../lib/loanRules.js";
+import type * as lib_loanView from "../lib/loanView.js";
 import type * as lib_outbox from "../lib/outbox.js";
 import type * as lib_toolFields from "../lib/toolFields.js";
 import type * as lib_validators from "../lib/validators.js";
 import type * as loans from "../loans.js";
+import type * as seed from "../seed.js";
 import type * as tools from "../tools.js";
 import type * as users from "../users.js";
 
@@ -27,15 +30,18 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  admin: typeof admin;
   "lib/auth": typeof lib_auth;
   "lib/displayName": typeof lib_displayName;
   "lib/errors": typeof lib_errors;
   "lib/loanData": typeof lib_loanData;
   "lib/loanRules": typeof lib_loanRules;
+  "lib/loanView": typeof lib_loanView;
   "lib/outbox": typeof lib_outbox;
   "lib/toolFields": typeof lib_toolFields;
   "lib/validators": typeof lib_validators;
   loans: typeof loans;
+  seed: typeof seed;
   tools: typeof tools;
   users: typeof users;
 }>;

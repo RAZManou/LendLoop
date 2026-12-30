@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { mutation } from "./_generated/server";
+import { mutation, query } from "./_generated/server";
 import { requireLender, requireUser } from "./lib/auth";
 import { appError } from "./lib/errors";
 import { approvedLoansForTool } from "./lib/loanData";
@@ -11,6 +11,7 @@ import {
   overlaps,
   todayUtc,
 } from "./lib/loanRules";
+import { loansOfParticipant, loanView, toLoanView } from "./lib/loanView";
 import { insertOutboxEvent } from "./lib/outbox";
 
 // The borrower is the caller and the lender is the tool's owner. Neither is
@@ -137,5 +138,48 @@ export const markReturned = mutation({
     await ctx.db.patch("loans", loan._id, { status: "returned", returnedAt: now, updatedAt: now });
     await insertOutboxEvent(ctx, "loan.returned", loan, loan.borrowerId, now);
     return null;
+  },
+});
+
+// "My requests": loans where the caller is the borrower.
+export const listMine = query({
+  args: {},
+  returns: v.array(loanView),
+  handler: async (ctx) => {
+    const viewer = await requireUser(ctx);
+    const loans = await loansOfParticipant(ctx, "borrower", viewer._id);
+    const today = todayUtc(Date.now());
+    return await Promise.all(loans.map((loan) => toLoanView(ctx, loan, viewer._id, today)));
+  },
+});
+
+// "Incoming requests": loans on the caller's tools.
+export const listIncoming = query({
+  args: {},
+  returns: v.array(loanView),
+  handler: async (ctx) => {
+    const viewer = await requireUser(ctx);
+    const loans = await loansOfParticipant(ctx, "lender", viewer._id);
+    const today = todayUtc(Date.now());
+    return await Promise.all(loans.map((loan) => toLoanView(ctx, loan, viewer._id, today)));
+  },
+});
+
+// Only the two people on the loan, or an admin, may read it. Anyone else gets
+// FORBIDDEN, so a guessed loan ID reveals nothing beyond "it exists".
+export const get = query({
+  args: { loanId: v.id("loans") },
+  returns: loanView,
+  handler: async (ctx, args) => {
+    const viewer = await requireUser(ctx);
+    const loan = await ctx.db.get("loans", args.loanId);
+    if (loan === null) {
+      throw appError("NOT_FOUND");
+    }
+    const isParticipant = loan.borrowerId === viewer._id || loan.lenderId === viewer._id;
+    if (!isParticipant && viewer.role !== "admin") {
+      throw appError("FORBIDDEN");
+    }
+    return await toLoanView(ctx, loan, viewer._id, todayUtc(Date.now()));
   },
 });
