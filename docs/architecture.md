@@ -79,6 +79,7 @@ convex/
     validators.ts       # shared v.* validators, length bounds, enums
     dates.ts            # UTC date-only helpers (pure)
     loanRules.ts        # transitions, overlap, overdue, availability (pure)
+    loanView.ts         # shared loan projection (names, flags, no IDs) and participant reads
     signing.ts          # v1 canonical string + HMAC via Web Crypto (pure, default runtime)
     errors.ts           # ConvexError codes + sanitizer
     toolFields.ts       # trim + length bounds for tool text (pure)
@@ -214,6 +215,7 @@ toolAvailabilityToday(tool, approvedLoans) =
 ```
 
 - `archived` is not an availability state: it is the tool's own `status`, and archived tools never reach these views except for their owner.
+- **Loan views** (`loans.listMine`, `listIncoming`, `get`, `admin.listLoans`) share one projection: tool and person names, dates, status, derived `isOverdue`, and `isBorrower`/`isLender` flags. Never a user ID. Participant lists read each status separately (50 each, 100 total), so history cannot hide open requests.
 - **Tool views** (`listActive`, `listMine`, `get`) carry `availability: { state, until?, nextBookingStart? }`.
 - **Public landing:** the tool is `active` and `available` today, and the projection is `{ name, category }`. No IDs, owners, descriptions or dates.
 - **Request form:** `checkAvailability(toolId, start, end)` returns `{ available, blockedRanges: [{start,end}] }`. The blocked ranges carry no borrower identity.

@@ -214,7 +214,7 @@ export const update = mutation({
 
 // Archiving is a soft delete, so loan history always points at a real tool.
 // The owner may archive only when no request is waiting or in progress.
-// (Admin removal, which auto-declines pending requests, arrives in M2.3.)
+// (Admin removal, which auto-declines pending requests, is `admin.removeListing`.)
 export const archive = mutation({
   args: { toolId: v.id("tools") },
   returns: v.null(),

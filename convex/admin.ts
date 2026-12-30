@@ -1,0 +1,125 @@
+import { v } from "convex/values";
+import { mutation, query } from "./_generated/server";
+import { requireAdmin } from "./lib/auth";
+import { appError } from "./lib/errors";
+import { loanView, toLoanView } from "./lib/loanView";
+import { todayUtc } from "./lib/loanRules";
+import { insertOutboxEvent } from "./lib/outbox";
+import { loanStatus, userRole } from "./lib/validators";
+
+const ADMIN_LIST_LIMIT = 100;
+// One run declines at most this many requests. A tool has at most one pending
+// request per borrower, so the cap is never reached in practice, and running
+// the function again continues where it stopped.
+const DECLINE_BATCH = 100;
+
+// Every function here starts with `requireAdmin`, which reads the role stored
+// in Convex. Nothing the client sends can make it pass.
+
+export const listLoans = query({
+  args: { status: v.optional(loanStatus) },
+  returns: v.array(loanView),
+  handler: async (ctx, args) => {
+    const admin = await requireAdmin(ctx);
+    const status = args.status;
+    const loans =
+      status === undefined
+        ? await ctx.db.query("loans").order("desc").take(ADMIN_LIST_LIMIT)
+        : await ctx.db
+            .query("loans")
+            .withIndex("by_status_endDate", (q) => q.eq("status", status))
+            .order("desc")
+            .take(ADMIN_LIST_LIMIT);
+    const today = todayUtc(Date.now());
+    return await Promise.all(loans.map((loan) => toLoanView(ctx, loan, admin._id, today)));
+  },
+});
+
+// The admin needs user IDs to pick who gets the badge. Only the fields that
+// screen needs are returned: no token identifier.
+export const listUsers = query({
+  args: {},
+  returns: v.array(
+    v.object({
+      _id: v.id("users"),
+      displayName: v.string(),
+      role: userRole,
+      isTrustedLender: v.boolean(),
+    }),
+  ),
+  handler: async (ctx) => {
+    await requireAdmin(ctx);
+    const users = await ctx.db.query("users").order("desc").take(ADMIN_LIST_LIMIT);
+    return users.map((user) => ({
+      _id: user._id,
+      displayName: user.displayName,
+      role: user.role,
+      isTrustedLender: user.isTrustedLender,
+    }));
+  },
+});
+
+// Grants or revokes the badge. The target is an argument because an admin acts
+// on someone else, but the role and the flag are only ever written here.
+export const setTrustedLender = mutation({
+  args: { userId: v.id("users"), trusted: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    const user = await ctx.db.get("users", args.userId);
+    if (user === null) {
+      throw appError("NOT_FOUND");
+    }
+    if (user.isTrustedLender === args.trusted) {
+      return null;
+    }
+    const now = Date.now();
+    // Patching a field with `undefined` removes it, so revoking clears the date.
+    await ctx.db.patch("users", user._id, {
+      isTrustedLender: args.trusted,
+      trustedAt: args.trusted ? now : undefined,
+      updatedAt: now,
+    });
+    return null;
+  },
+});
+
+// Moderation: archive any listing. Pending requests are declined by the system
+// (the borrower is notified through the outbox). Approved loans are kept, so
+// the lender can still confirm the return and no history is erased.
+// Archiving comes first, so nobody can file a new request while we decline.
+export const removeListing = mutation({
+  args: { toolId: v.id("tools") },
+  returns: v.object({ declined: v.number() }),
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    const tool = await ctx.db.get("tools", args.toolId);
+    if (tool === null) {
+      throw appError("NOT_FOUND");
+    }
+    const now = Date.now();
+    if (tool.status === "active") {
+      await ctx.db.patch("tools", tool._id, {
+        status: "archived",
+        archivedAt: now,
+        archivedBy: "admin",
+        updatedAt: now,
+      });
+    }
+
+    const pending = await ctx.db
+      .query("loans")
+      .withIndex("by_tool_status", (q) => q.eq("toolId", tool._id).eq("status", "pending"))
+      .take(DECLINE_BATCH);
+    for (const loan of pending) {
+      await ctx.db.patch("loans", loan._id, {
+        status: "declined",
+        declineReason: "listing_removed",
+        decidedAt: now,
+        updatedAt: now,
+      });
+      await insertOutboxEvent(ctx, "loan.declined", loan, loan.borrowerId, now);
+    }
+    return { declined: pending.length };
+  },
+});
