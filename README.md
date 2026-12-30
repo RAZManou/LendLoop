@@ -58,7 +58,7 @@ Requirements: Node.js 22 (`>=22.12`, see `.nvmrc`) and npm. A Clerk account (fre
 1. In the Clerk dashboard, open the `LendLoop` application (Development instance), click **Users** then **Create user**. Create three fictional users with fake `+clerk_test` addresses, for example `lender-demo+clerk_test@example.com`, `borrower-demo+clerk_test@example.com` and `admin-demo+clerk_test@example.com`. In a Development instance, Clerk treats any address containing `+clerk_test` as a test address: it sends no email, and the verification code is always `424242`. A normal address would send the code to a real inbox.
 2. With `npm run dev` running, open <http://localhost:3000/slice> and sign in as `lender-demo`. List a tool.
 3. Sign out, sign in as `borrower-demo`, and request that tool for future dates. The request appears under "My requests", with an `outbox: loan.requested · pending` row.
-4. Sign back in as `lender-demo`. Under "Incoming requests", click **Approve**. A second row, `outbox: loan.approved`, appears. Both stay `pending` until delivery is built in M4.
+4. Sign back in as `lender-demo`. Under "Incoming requests", click **Approve**. A second row, `outbox: loan.approved`, appears. Both stay `pending` unless n8n is set up (next section). With n8n running, they turn `delivered` within seconds and the notification shows on the recipient's Notifications page.
 5. Optional: to make `admin-demo` an admin, sign in once as that user, then run step 6 of "Local setup" with its `tokenIdentifier`.
 
 ### Automation stack (n8n)
@@ -73,10 +73,23 @@ Requires Docker with the Compose plugin. n8n 3.7.6, its Code-node runner and a w
    ```sh
    docker compose up -d
    ```
-3. Optional, to check the integration (raw body bytes, HMAC, container → host path). Start `npm run dev` first if you also want the Convex part to be live:
+3. Give Convex the Convex → n8n secret and the webhook URL. Add both to `.env.convex` (the names are in `.env.convex.example`), then load it:
+   ```sh
+   printf 'LENDLOOP_TO_N8N_SECRET=%s\nN8N_REQUEST_EVENTS_WEBHOOK_URL=http://127.0.0.1:5680/webhook/lendloop/request-events\n' "$(openssl rand -hex 32)" >> .env.convex
+   npm run setup:convex-env
+   ```
+4. Load the two signing secrets and Workflow A into n8n, and publish it. The script reads the secrets from `.env.convex`, so both sides hold the same values, and it restarts n8n (wait about 30 seconds afterwards). Run it again after changing a secret or the workflow file:
+   ```sh
+   node scripts/setup-n8n.mjs
+   ```
+   It points n8n at the Convex URL from `NEXT_PUBLIC_CONVEX_SITE_URL` in `.env.local`, using `host.docker.internal` for a local deployment. For another deployment, set `N8N_CONVEX_SITE_URL=https://<name>.convex.site` before the command.
+5. Optional checks. The spike checks raw bytes, HMAC and the container → host path. The Workflow A check sends signed, tampered, stale and oversized requests to n8n and makes a fake Convex fail in several ways (503, dropped connection, 404), to prove the retries. It restarts n8n twice and takes about a minute:
    ```sh
    node n8n/spike/run-spike.mjs
+   node n8n/check-workflow-a.mjs
    ```
+
+**Try the delivery by hand.** With `docker compose up -d` and `npm run dev` running, approve a request on `/slice` as the lender. The `loan.approved` row should go from `pending` to `delivered`, and the borrower's Notifications page shows "Your request for … was approved." To see the retry and recovery, stop n8n (`docker compose stop n8n`), approve another request, and watch the row stay `pending`. Start n8n again (`docker compose start n8n`): within the backoff (30 s, then 2 min, 8 min, 32 min) or at the latest the next 5-minute recovery run, it is delivered, and the borrower gets exactly one notification.
 
 | Address | What | Exposed to |
 |---|---|---|
@@ -105,9 +118,12 @@ Stop with `docker compose down`. Add `-v` to also delete the n8n data volume.
 | `CLERK_FRONTEND_API_URL` | `.env.convex`, loaded into Convex by `npm run setup:convex-env` | No |
 | `N8N_ENCRYPTION_KEY`, `N8N_RUNNERS_AUTH_TOKEN` | `.env` for Docker Compose | **Yes** |
 
-| `N8N_TO_LENDLOOP_SECRET` | `.env.convex`, loaded into Convex by `npm run setup:convex-env` | **Yes** |
+| `N8N_TO_LENDLOOP_SECRET` | `.env.convex`, loaded into Convex by `npm run setup:convex-env`, and into n8n by `node scripts/setup-n8n.mjs` | **Yes** |
+| `LENDLOOP_TO_N8N_SECRET` | Same two places | **Yes** |
+| `N8N_REQUEST_EVENTS_WEBHOOK_URL` | `.env.convex` | No |
+| `N8N_CONVEX_SITE_URL` | Optional shell variable for `scripts/setup-n8n.mjs` only | No |
 
-Without `N8N_TO_LENDLOOP_SECRET`, every `/automation/*` call answers `401`. The other signing secret and the webhook URL are added in M4.2. The demo walkthrough comes in M6.
+Without `N8N_TO_LENDLOOP_SECRET`, every `/automation/*` call answers `401`. Without `LENDLOOP_TO_N8N_SECRET` and `N8N_REQUEST_EVENTS_WEBHOOK_URL`, nothing is sent to n8n: outbox rows stay `pending`, and the rest of the app works. The demo walkthrough comes in M6.
 
 ### Try the signed endpoints (M4.1)
 

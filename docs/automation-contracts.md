@@ -1,6 +1,6 @@
 # LendLoop — Automation Contracts (v1)
 
-> Status: the n8n → Convex half (signing library, the four endpoints, nonce purge) is implemented and contract-tested (M4.1). The Convex → n8n half (sender, retry, recovery) is M4.2. Any change to the wire format means a version bump (`v2=`).
+> Status: the n8n → Convex half (signing library, the four endpoints, nonce purge) is implemented and contract-tested (M4.1). The Convex → n8n half (sender, retry, recovery, replay) and Workflow A are implemented and tested (M4.2). Workflow B and the error workflow are M4.3. Any change to the wire format means a version bump (`v2=`).
 
 ## 1. Signing protocol v1
 
@@ -108,8 +108,11 @@ The fixtures hold more cases than listed above: a signature at exactly 300 s old
 | Status | Meaning |
 |---|---|
 | `200 {"status":"delivered"\|"duplicate"}` | Only **after** the Convex write-back succeeded (durable acknowledgement) |
-| `401` | Bad signature |
+| `401` | Bad signature, stale timestamp or missing header (one answer for all three) |
+| `413` | Body over 16 KiB |
 | `400` | Bad schema |
+| `422 {"error":"writeback_rejected"}` | The write-back got a non-retryable answer from Convex (for example `404 unknown_event`). Retrying cannot help, so Convex marks the event `failed` |
+| `503 {"error":"writeback_unavailable"}` | The write-back still failed after n8n's own 3 retries. Convex retries the event later |
 | `5xx` or timeout | Temporary failure |
 
 ---
@@ -211,19 +214,21 @@ stateDiagram-v2
     delivered --> [*]
 ```
 
-1. **Atomic enqueue.** `loans.*` mutations insert the `automationEvents` row and call `ctx.scheduler.runAfter(0, internal.automation.deliverEvent, { eventId })` inside the same transaction. If the mutation fails, nothing is enqueued.
-2. **Claim.** `deliverEvent` (internal action) first runs `claimEvent` (internal mutation). The claim succeeds only if the state is `pending` and `nextAttemptAt ≤ now`. It sets `sending`, `leaseExpiresAt = now + 60 s` and `attempts += 1`.
-3. **Send.** The action signs and `fetch`es with a 10 s `AbortController` timeout.
+1. **Atomic enqueue.** `loans.*` mutations and `admin.removeListing` insert the `automationEvents` row and call `ctx.scheduler.runAfter(0, internal.outbox.deliverEvent, { eventId })` inside the same transaction (`insertOutboxEvent`). If the mutation fails, nothing is enqueued.
+2. **Claim.** `deliverEvent` (internal action) first checks that `N8N_REQUEST_EVENTS_WEBHOOK_URL` and `LENDLOOP_TO_N8N_SECRET` are set. If not, it logs one line and stops **without claiming**, so the row stays `pending` and is delivered once n8n is configured. Then it runs `claimEvent` (internal mutation). The claim succeeds only if the state is `pending` and `nextAttemptAt ≤ now`, so two runs for the same event cannot both send. It sets `sending`, `leaseExpiresAt = now + 60 s` and `attempts += 1`, and returns the wire body of §2.
+3. **Send.** The action signs and `fetch`es with a 40 s `AbortController` timeout and `redirect: "manual"`, so a redirect cannot carry the signed body elsewhere. The timeout is above n8n's own worst case for Workflow A (4 write-back tries of 5 s plus 2 + 4 + 8 s of waiting = 34 s), so a slow-but-working run is not cut off. Only the status code is read, never the response body.
 4. **Outcome.** The action calls the `recordAttempt` internal mutation:
    - **2xx:** the n8n write-back has already set the event to `delivered` in its own mutation, so this is a no-op. If the event is somehow not `delivered`, n8n has broken the protocol, and the attempt is treated as retryable. The retry is harmless: the write-back answers `duplicate`.
    - **Retryable** (network error, timeout, 408, 429, 5xx): `pending`, with `nextAttemptAt = now + 30 s × 4^(attempts−1) ± 20 %`. Another run is scheduled.
-   - **Non-retryable** (400, 401, 403, 404, 413) or `attempts = 5`: `failed`, with a sanitized `lastError`.
+   - **Non-retryable** (any other status: 400, 401, 403, 404, 413, 422, and 3xx since redirects are not followed): `failed`, with a sanitized `lastError`. Retryable failures also end in `failed` once `attempts = 5`.
+   - `lastError` holds a short code (`http_503`, `timeout`, `network`, `ack_missing`, `lease_expired`, `data_missing`) and a fixed sentence for it. It never holds a response body.
 5. **Recovery cron** (every 5 min):
    - Events in `sending` whose lease has expired go back to `pending`.
-   - Events in `pending` whose `nextAttemptAt` is in the past and that have no scheduled job are scheduled again.
-   - Work is bounded to 50 events per run.
+   - Events in `pending` whose `nextAttemptAt` is in the past get a new `deliverEvent` job. The cron does not check whether a job already exists: only one run can claim the event, so a duplicate job is harmless.
+   - An expired lease on the last allowed attempt makes the event `failed` (`lease_expired`) instead of looping.
+   - Work is bounded to 50 events per run, for each of the two steps.
    - This covers action crashes and lost scheduler jobs. Scheduled **actions** run at most once, so recovery is what keeps the outbox durable.
-6. **Replay.** `admin.replayEvent(eventId)` resets a `failed` event to `pending` with `attempts = 0`. The `eventId` stays the same, so the write-back stays idempotent.
+6. **Replay.** `admin.replayEvent(eventId)` (admin only) resets a `failed` event to `pending` with `attempts = 0`, clears `lastError` and schedules a delivery. The `eventId` stays the same, so the write-back stays idempotent. Any other state answers `CONFLICT`.
 
 **Delivery semantics:** recording is **exactly-once per idempotency key**, guaranteed by the unique-key check inside one serializable mutation. HTTP transport is **at-least-once**. With a real external provider (email or Slack), the notification would be sent outside the mutation, so delivery could only be at-least-once, unless the provider accepts an idempotency key. The README explains this distinction, and the claim is not overstated.
 
@@ -235,7 +240,9 @@ stateDiagram-v2
   - `2xx` continues.
   - `408`, `429` and `5xx`, and network errors, are retried up to 3 times with a 2 s → 4 s → 8 s wait.
   - Any other `4xx` goes to **Stop and Error** straight away (non-retryable), which fires the error workflow.
-- **Workflow A** answers the Convex webhook through **Respond to Webhook** only after the write-back returned 2xx. On any failure it answers with 5xx, so Convex retries.
+- **Workflow A** (`n8n/workflows/workflow-a-request-notifications.json`) answers the Convex webhook through **Respond to Webhook** only after the write-back returned 2xx. When the retries are used up it answers `503`, so Convex retries the event. When Convex rejects the write-back (non-retryable) it answers `422`, so Convex fails the event at once. Both then run a **Stop and Error** node, which is what fires the error workflow (M4.3).
+  - Every write-back attempt, including each retry, goes back through the signing nodes, so it has a new nonce, timestamp and signature, and the same `eventId`.
+  - A 2xx whose body is not `delivered` or `duplicate` is treated as non-retryable, not as success.
 - **Workflow B** runs on a Schedule Trigger at **07:00 UTC daily** (`GENERIC_TIMEZONE=UTC`, and the workflow timezone is also set to UTC). It also has a **Manual Trigger** branch for testing on demand, and processes items in batches of 10.
 - **Error workflow:**
   - It uses an Error Trigger, then a sanitize Code node, then a signed POST to `/automation/workflow-failures`.

@@ -475,7 +475,7 @@ Result: **exactly one** approval wins. No locks are needed; serializable transac
 
 ## 9. Automation part 1: the outbox
 
-`🧪 Implemented & tested` for writing the rows (M2.2). `📐 Designed` for delivery, retries and recovery (M4.2): until then, rows stay `pending`.
+`🧪 Implemented & tested` (rows in M2.2, delivery, retries, recovery and replay in M4.2). `🔌 Verified end-to-end` against the real n8n 3.7.6 for the happy path.
 
 **The problem:**
 
@@ -486,13 +486,24 @@ Result: **exactly one** approval wins. No locks are needed; serializable transac
 
 1. In the **same mutation** that approves the loan, we also **insert a row** in `automationEvents`:
    - `{ eventId: "loan.approved:<loanId>", state: "pending", recipientId: borrowerId, … }`
-   - We also **schedule** the internal action `deliverEvent`.
-2. Because it is one transaction, it is impossible to get an approved loan without its event, or an event without its approved loan. (As of M2.2 every transition writes its row; scheduling `deliverEvent` comes in M4.2, so rows stay `pending` for now.)
-3. `deliverEvent` runs a moment later, outside the transaction:
-   - It **claims** the event (state `sending`, with a 60-second lease).
-   - It signs the payload and POSTs it to n8n.
-4. When n8n has written the notification back (Workflow A, §11), the event becomes `delivered`.
-5. If the HTTP call fails, the event goes back to `pending` with a later `nextAttemptAt` (backoff: 30 s, 2 min, 8 min, 32 min). After 5 attempts it becomes `failed`, which is visible to admins and replayable.
+   - We also **schedule** the internal action `deliverEvent`, with `ctx.scheduler.runAfter(0, …)`. A scheduled function only exists if the mutation commits, so there is no job for a change that was rolled back.
+2. Because it is one transaction, it is impossible to get an approved loan without its event, or an event without its approved loan. Both are written by one helper, `insertOutboxEvent` in `convex/lib/outbox.ts`, which every transition calls.
+3. `deliverEvent` runs a moment later, outside the transaction (`convex/outbox.ts`):
+   - It **claims** the event with the mutation `claimEvent`: state `sending`, a 60-second lease, `attempts + 1`. Only a `pending` event that is due can be claimed, so if two runs start for the same event (a retry and a recovery job), one of them finds `sending` and stops. This is what prevents a double send.
+   - It builds the body from the loan (tool name and dates only, plus opaque IDs), signs it, and POSTs it to n8n with a 40-second timeout.
+   - It then reports the outcome with the mutation `recordAttempt`.
+4. When n8n has written the notification back (Workflow A, §11), **that write-back** makes the event `delivered`. The HTTP answer is not what counts: if n8n answered `200` without writing back, Convex treats it as a failure (`ack_missing`) and retries.
+5. If the HTTP call fails in a way that may pass, the event goes back to `pending` with a later `nextAttemptAt` (backoff: 30 s, 2 min, 8 min, 32 min, each ±20 %), and a new job is scheduled for that time. After 5 attempts it becomes `failed`, which an admin can replay (§13).
+   - **Retried:** no answer (network error, timeout), `408`, `429`, any `5xx`.
+   - **Not retried:** any other status. A `401` or `400` means the request itself is wrong, so sending it again changes nothing.
+6. **If nothing is configured,** `deliverEvent` stops before claiming. The app works without n8n, the rows stay `pending`, and they are delivered as soon as `LENDLOOP_TO_N8N_SECRET` and `N8N_REQUEST_EVENTS_WEBHOOK_URL` are set.
+
+**Why a cron too:** a scheduled *action* runs at most once. If the Convex process dies between the claim and the report, nothing would ever touch that event again. So `recoverOutbox` runs every 5 minutes (`convex/crons.ts`) and does two things, at most 50 events each:
+
+- an event stuck in `sending` whose lease has run out is treated like a failed attempt (back to `pending` with a backoff, or `failed` if it was the last attempt);
+- an event in `pending` that is due gets a fresh job. It does not check whether a job already exists, because the claim makes a second job harmless.
+
+**The pure rules** (backoff, which statuses are retried, the wire body, the fixed error sentences) live in `convex/lib/outboxRules.ts`, with no clock and no network, so `tests/unit/outboxRules.test.ts` covers them directly.
 
 **Why the `eventId` is `<type>:<loanId>`:**
 
@@ -503,7 +514,7 @@ Result: **exactly one** approval wins. No locks are needed; serializable transac
 
 ## 10. Automation part 2: signing requests (HMAC v1)
 
-`🧪 Implemented & tested` for the Convex side (M4.1). The Convex → n8n sender comes in M4.2. The n8n half is proven by the M1.2 spike, see section 14
+`🧪 Implemented & tested` in both directions: the Convex endpoints (M4.1) and the Convex → n8n sender plus Workflow A's verification (M4.2). The raw-bytes question for n8n was answered by the M1.2 spike, see section 14
 
 **The problem:**
 
@@ -567,6 +578,8 @@ Why each part exists:
 | Separate secret per direction | A leak of one side's secret letting an attacker impersonate the other side |
 | `v1=` prefix | Changing the algorithm later without ambiguity |
 
+**On the n8n side** the same checks run in Workflow A's Code nodes (§11). n8n cannot use the Web Crypto code, so the snippets are written separately, and `tests/unit/workflowA.test.ts` runs them against the shared test vectors to prove the two implementations agree. n8n keeps no nonce store, so a replay inside the 5-minute window repeats the write-back, which is safe because the write-back is idempotent.
+
 **Retries:**
 
 - A retry is a **new transport attempt**, so it gets a **new nonce, timestamp and signature**.
@@ -576,7 +589,7 @@ Why each part exists:
 
 ## 11. Workflow A: request notifications, step by step
 
-`📐 Designed` (built in M4.2)
+`🧪 Implemented & tested` (M4.2). `🔌 Verified end-to-end`: imported into n8n 3.7.6 and run through the real proxy, against the real local Convex for the happy path, and against a fake Convex that fails on purpose for the retry cases.
 
 Example: a lender approves Bob's request for the cordless drill.
 
@@ -598,6 +611,29 @@ sequenceDiagram
     N-->>CX: 200 (reply to the original webhook)
     Note over L,CX: Bob sees the notification appear on his Notifications page
 ```
+
+**What the workflow does, node by node** (`n8n/workflows/workflow-a-request-notifications.json`):
+
+| Step | Nodes | What happens |
+|---|---|---|
+| 1. Receive | Webhook | POST on `lendloop/request-events`, with **Raw Body** on so the exact bytes are kept. The answer is sent later by a *Respond to Webhook* node, not automatically |
+| 2. Verify | Hash raw body → Build canonical → HMAC inbound → Verify signature → Authorized? | The canonical string is built from the headers and the body hash. The Crypto node signs it with the credential *LendLoop inbound verify* (the Code node never sees the secret). The check order is size (`413`), then headers, freshness and signature (all `401`). A failure goes to *Respond rejected* and nothing else runs |
+| 3. Validate | Parse event → Valid? | Exact keys, bounded strings, known type, `eventId` starting with the type. Otherwise `400`. The **message text is composed here** from the type and template. The recipient is never read |
+| 4. Write back | Config → Prepare write-back → HMAC outbound → Write back | Builds the body as a string, hashes and signs it (credential *LendLoop outbound sign*), and POSTs those same bytes to `/automation/notifications`. The Convex base URL is set in the *Config* node |
+| 5. Decide | Classify answer → Route | `delivered` or `duplicate` is success. `408`, `429`, `5xx` and "no answer" are retried. Anything else is final |
+| 6a. Success | Respond delivered | Answers Convex `200 {"status":…}`, only now |
+| 6b. Retry | Wait before retry → back to Prepare write-back | Waits 2 s, 4 s, then 8 s. Prepare runs again, so the retry gets a **new nonce, timestamp and signature**, and the same `eventId`. This is the loop's whole point: a reused nonce would be rejected as a replay |
+| 6c. Give up | Respond 503 (retries used up) or Respond 422 (rejected) → Stop and Error | Convex is told, then the execution is marked failed, which is what will trigger the error workflow in M4.3 |
+
+Three details that are easy to get wrong:
+
+- **The signed bytes are the sent bytes.** The body string is built once, hashed, and passed to the HTTP node as a *raw* body. If the node re-serialized it, the bytes would differ from the signed bytes and Convex would answer `401`.
+- **The HTTP node never throws on a status code** ("Never Error" plus "full response"), so the workflow can branch on it. A dropped connection still throws, so that node is set to continue on error, and the *Classify* node reads "no status code" as a network error.
+- **The 40-second Convex timeout** is deliberately longer than this workflow's worst case (4 tries of 5 s plus 14 s of waiting). Otherwise Convex would give up on runs that were about to succeed.
+
+**Loading it:** `node scripts/setup-n8n.mjs` reads the two secrets from `.env.convex`, creates the two Crypto credentials in n8n with fixed IDs (the workflow refers to them by those IDs), imports the workflow, publishes it and restarts n8n. Secrets are never stored in the repository: the exported JSON only holds the credential names and IDs, and a test checks that.
+
+**How it was tested:** the Code nodes are unit-tested from the JSON file itself (`tests/unit/workflowA.test.ts`). The whole workflow is exercised by `node n8n/check-workflow-a.mjs`, which starts a fake Convex on your machine and makes it answer `503`, `429`, `404`, `401` and a dropped connection, while sending tampered, stale, unsigned and oversized requests to n8n. It checks the number of write-backs, that every nonce is different, and that the `eventId` never changes.
 
 What the webhook payload contains, and why it stays so small:
 
@@ -664,7 +700,7 @@ sequenceDiagram
 
 ## 13. When things go wrong: retries, recovery, the error workflow and replay
 
-`📐 Designed` (built in M4.2–M4.3)
+`🧪 Implemented & tested` for everything except the error workflow (`📐 Designed`, M4.3). There is **no admin button for Replay yet**: `admin.replayEvent` exists and is tested, but only an admin session can call it, and the admin screens do not list failed events. That screen is not part of M4.2.
 
 | Failure | What happens |
 |---|---|
@@ -742,9 +778,9 @@ Two details to remember when writing the real workflows:
 | `NEXT_PUBLIC_CONVEX_URL` | No | `.env.local` (written by `npx convex dev`) |
 | `NEXT_PUBLIC_CONVEX_SITE_URL` | No | `.env.local` (written by `npx convex dev`). Base URL of HTTP actions |
 | `CLERK_FRONTEND_API_URL` | No | Convex env var, declared in `convex/convex.config.ts` |
-| `N8N_REQUEST_EVENTS_WEBHOOK_URL` | No | Convex env var |
-| `LENDLOOP_TO_N8N_SECRET` | **Yes** | Convex env var + n8n Crypto credential |
-| `N8N_TO_LENDLOOP_SECRET` | **Yes** | Convex env var + n8n Crypto credential |
+| `N8N_REQUEST_EVENTS_WEBHOOK_URL` | No | Convex env var (declared optional in `convex/convex.config.ts`) |
+| `LENDLOOP_TO_N8N_SECRET` | **Yes** | Convex env var + n8n Crypto credential *LendLoop inbound verify*. Both are set from `.env.convex` |
+| `N8N_TO_LENDLOOP_SECRET` | **Yes** | Convex env var + n8n Crypto credential *LendLoop outbound sign*. Both are set from `.env.convex` |
 | `N8N_ENCRYPTION_KEY`, `N8N_RUNNERS_AUTH_TOKEN` | **Yes** | `.env` for Docker Compose (gitignored) |
 
 Rules:
