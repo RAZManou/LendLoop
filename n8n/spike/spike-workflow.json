@@ -1,0 +1,146 @@
+[
+  {
+    "id": "spike0000000001",
+    "name": "M1.2 spike: raw body + HMAC",
+    "nodes": [
+      {
+        "id": "n1",
+        "name": "Webhook",
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2,
+        "position": [
+          0,
+          0
+        ],
+        "webhookId": "6b1b6b5e-0a53-4d8e-9d3e-5d5f0c1a0001",
+        "parameters": {
+          "httpMethod": "POST",
+          "path": "lendloop/spike",
+          "responseMode": "lastNode",
+          "responseData": "firstEntryJson",
+          "options": {
+            "rawBody": true
+          }
+        }
+      },
+      {
+        "id": "n2",
+        "name": "Hash raw body",
+        "type": "n8n-nodes-base.crypto",
+        "typeVersion": 2,
+        "position": [
+          220,
+          0
+        ],
+        "parameters": {
+          "action": "hash",
+          "type": "SHA256",
+          "binaryData": true,
+          "binaryPropertyName": "data",
+          "dataPropertyName": "bodySha256",
+          "encoding": "hex"
+        }
+      },
+      {
+        "id": "n3",
+        "name": "Build canonical",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          440,
+          0
+        ],
+        "parameters": {
+          "jsCode": "// Canonical string v1: v1\\n<METHOD>\\n<PATH>\\n<TIMESTAMP>\\n<NONCE>\\n<sha256hex(raw body)>\n// The path is a constant: this workflow only ever answers on one webhook path.\nconst webhook = $('Webhook').first();\nconst headers = webhook.json.headers;\nconst bodySha256 = $input.first().json.bodySha256;\nconst canonical = [\n  'v1',\n  'POST',\n  '/webhook/lendloop/spike',\n  headers['x-lendloop-timestamp'],\n  headers['x-lendloop-nonce'],\n  bodySha256,\n].join('\\n');\nreturn [{\n  json: {\n    canonical,\n    bodySha256,\n    receivedSignature: headers['x-lendloop-signature'] ?? '',\n    rawBodyBase64: webhook.binary.data.data,\n  },\n}];"
+        }
+      },
+      {
+        "id": "n4",
+        "name": "HMAC",
+        "type": "n8n-nodes-base.crypto",
+        "typeVersion": 2,
+        "position": [
+          660,
+          0
+        ],
+        "parameters": {
+          "action": "hmac",
+          "type": "SHA256",
+          "binaryData": false,
+          "value": "={{ $json.canonical }}",
+          "dataPropertyName": "computedHmac",
+          "encoding": "hex"
+        },
+        "credentials": {
+          "crypto": {
+            "id": "spikeCrypto0001",
+            "name": "Spike HMAC (fixture secret)"
+          }
+        }
+      },
+      {
+        "id": "n5",
+        "name": "Verify",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          880,
+          0
+        ],
+        "parameters": {
+          "jsCode": "// timingSafeEqual needs the `crypto` built-in, allowed by n8n/runners/n8n-task-runners.json.\nconst { timingSafeEqual } = require('crypto');\nconst j = $input.first().json;\nconst received = Buffer.from(String(j.receivedSignature ?? ''));\nconst expected = Buffer.from('v1=' + j.computedHmac);\n// timingSafeEqual throws on different lengths, and the length is not secret.\nconst match = received.length === expected.length && timingSafeEqual(received, expected);\nreturn [{\n  json: {\n    match,\n    bodySha256: j.bodySha256,\n    computedHmac: j.computedHmac,\n    rawBodyBase64: j.rawBodyBase64,\n  },\n}];"
+        }
+      }
+    ],
+    "connections": {
+      "Webhook": {
+        "main": [
+          [
+            {
+              "node": "Hash raw body",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Hash raw body": {
+        "main": [
+          [
+            {
+              "node": "Build canonical",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Build canonical": {
+        "main": [
+          [
+            {
+              "node": "HMAC",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "HMAC": {
+        "main": [
+          [
+            {
+              "node": "Verify",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1"
+    },
+    "active": false
+  }
+]
