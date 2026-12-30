@@ -6,8 +6,8 @@
 ## Current status
 
 - **Current milestone:** M1 — Foundation
-- **Next step:** run `/mnext`. It will propose **M1.1**.
-- **Waiting on the owner:** Clerk application setup (see "Owner setup checklist" below). It is needed to *test* sign-in in M1.1, not to start writing code.
+- **Next step:** run `/mnext`. It will propose **M1.2** (n8n Docker Compose + integration spike).
+- **Waiting on the owner:** Docker running locally (needed for M1.2).
 
 ## Work items
 
@@ -18,7 +18,7 @@ Milestones from `docs/implementation-plan.md` §8, split into PR-sized items.
 | M0 | Implementation plan, architecture, automation contracts | — | ✅ Done | `22ee9a9` (pushed to `main` directly, before the PR workflow existed) |
 | CH-1 | Agent workflow: `AGENTS.md`, `CLAUDE.md`, `/mnext` skill, progress file, `how-it-works.md` | M0 | ✅ Done | [PR #1](https://github.com/RAZManou/LendLoop/pull/1) |
 | CH-2 | Workflow: each PR marks its item done in its last commit (no reconciliation commit) | CH-1 | ✅ Done | [PR #2](https://github.com/RAZManou/LendLoop/pull/2) |
-| M1.1 | Scaffold Next.js 16 + TS strict + Tailwind + ESLint + Vitest; local Convex; Clerk ↔ Convex integration; `users` sync; public landing with `tools.listPublicAvailable` (name/category projection) | CH-1 | ⏳ To do | |
+| M1.1 | Scaffold Next.js 16 + TS strict + Tailwind + ESLint + Vitest; local Convex; Clerk ↔ Convex integration; `users` sync; public landing with `tools.listPublicAvailable` (name/category projection) | CH-1 | ✅ Done | [PR #3](https://github.com/RAZManou/LendLoop/pull/3) |
 | M1.2 | n8n Docker Compose (n8n + runners 3.7.6, webhook-only proxy); **integration spike**: raw-body bytes, Crypto-node HMAC vs Convex Web Crypto, container ↔ host network path | CH-1 | ⏳ To do | |
 | M2.1 | Full schema + validators + auth helpers; admin bootstrap; tools CRUD/archive; RBAC tests | M1.1 | ⏳ To do | |
 | M2.2 | Loan state machine, date rules, availability derivation, overlap/overdue guards, concurrent-approval tests, outbox rows | M2.1 | ⏳ To do | |
@@ -43,16 +43,14 @@ Milestones from `docs/implementation-plan.md` §8, split into PR-sized items.
 | 2026-12-30 | Owner OK to pull `n8nio/n8n:3.7.6` and `n8nio/runners:3.7.6` |
 | 2026-12-30 | Workflow: every work item is validated by the owner, done on its own branch, delivered as a PR, and merged manually by the owner |
 | 2026-12-30 | Each PR updates `progress.md` in its last commit, so merging the PR is what marks the item done |
+| 2026-12-30 | **npm** instead of pnpm (owner's tooling). Exact pins through `.npmrc`, and `package-lock.json` is committed |
+| 2026-12-30 | Convex issuer env var named `CLERK_FRONTEND_API_URL` (owner's existing name), declared in `convex/convex.config.ts` |
+| 2026-12-30 | ESLint 9.39.5 (not 10) and Vitest 5.1.2, checked in M1.1 |
 
 ## Owner setup checklist
 
 Things only the owner can do: accounts, secrets, console clicks.
 
-- [ ] **Clerk application** (needed to test M1.1):
-  1. Go to <https://dashboard.clerk.com> and sign up (free).
-  2. Click **Create application**. Name it `LendLoop`, enable **Email** (Google is optional), and click **Create**. This creates a *Development* instance.
-  3. Open <https://dashboard.clerk.com/apps/setup/convex>, select `LendLoop`, and click **Activate Convex integration**. Copy the **Frontend API URL** it shows (it looks like `https://<words>-<nn>.clerk.accounts.dev`).
-  4. In **Configure → API keys**, note the **Publishable key** (`pk_test_…`) and the **Secret key** (`sk_test_…`).
-  5. Do **not** paste these keys into chat. Once M1.1 is on its branch, put them in `.env.local` (gitignored), then run `npx convex env set CLERK_JWT_ISSUER_DOMAIN <Frontend API URL>`. The M1.1 PR will give the exact commands.
+- [x] **Clerk application** `LendLoop` created, with the Convex integration activated. Keys go in `.env.local`, and the issuer is set with `npx convex env set CLERK_FRONTEND_API_URL …` (see README "Local setup").
 - [ ] **Docker** running locally (needed for M1.2).
 - [ ] Later (M2.3): create three demo users in the Clerk dev instance (lender, borrower, admin). Instructions will come in that PR.
