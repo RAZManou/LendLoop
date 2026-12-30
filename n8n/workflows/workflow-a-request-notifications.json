@@ -1,0 +1,666 @@
+[
+  {
+    "id": "lendloopWorkflowA1",
+    "name": "LendLoop – Request notifications",
+    "nodes": [
+      {
+        "id": "a001",
+        "name": "Webhook",
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2,
+        "position": [
+          0,
+          0
+        ],
+        "parameters": {
+          "httpMethod": "POST",
+          "path": "lendloop/request-events",
+          "responseMode": "responseNode",
+          "options": {
+            "rawBody": true
+          }
+        },
+        "webhookId": "6b1b6b5e-0a53-4d8e-9d3e-5d5f0c1a00a1"
+      },
+      {
+        "id": "a002",
+        "name": "Hash raw body",
+        "type": "n8n-nodes-base.crypto",
+        "typeVersion": 2,
+        "position": [
+          220,
+          0
+        ],
+        "parameters": {
+          "action": "hash",
+          "type": "SHA256",
+          "binaryData": true,
+          "binaryPropertyName": "data",
+          "dataPropertyName": "bodySha256",
+          "encoding": "hex"
+        }
+      },
+      {
+        "id": "a003",
+        "name": "Build canonical",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          440,
+          0
+        ],
+        "parameters": {
+          "jsCode": "// Canonical string v1 (docs/automation-contracts.md §1).\n// The path is a constant: this workflow only ever answers on one webhook path.\nconst headers = $('Webhook').first().json.headers;\nconst bodySha256 = $input.first().json.bodySha256;\nconst canonical = [\n  'v1',\n  'POST',\n  '/webhook/lendloop/request-events',\n  headers['x-lendloop-timestamp'],\n  headers['x-lendloop-nonce'],\n  bodySha256,\n].join('\\n');\nreturn [{ json: { canonical } }];"
+        }
+      },
+      {
+        "id": "a004",
+        "name": "HMAC inbound",
+        "type": "n8n-nodes-base.crypto",
+        "typeVersion": 2,
+        "position": [
+          660,
+          0
+        ],
+        "parameters": {
+          "action": "hmac",
+          "type": "SHA256",
+          "binaryData": false,
+          "value": "={{ $json.canonical }}",
+          "dataPropertyName": "computedHmac",
+          "encoding": "hex"
+        },
+        "credentials": {
+          "crypto": {
+            "id": "lendloopInbound01",
+            "name": "LendLoop inbound verify"
+          }
+        }
+      },
+      {
+        "id": "a005",
+        "name": "Verify signature",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          880,
+          0
+        ],
+        "parameters": {
+          "jsCode": "// Verification order of the contract: size (413), then headers, freshness and\n// signature (all 401, with no detail about which one failed).\n// timingSafeEqual needs the `crypto` built-in, allowed by n8n/runners/n8n-task-runners.json.\nconst { timingSafeEqual } = require('crypto');\nconst MAX_SKEW_SECONDS = 300;\nconst MAX_BODY_BYTES = 16 * 1024;\nconst webhook = $('Webhook').first();\nconst headers = webhook.json.headers;\nconst rawBody = Buffer.from(webhook.binary.data.data, 'base64');\n\nif (rawBody.length > MAX_BODY_BYTES) {\n  return [{ json: { authorized: false, rejection: 413 } }];\n}\nconst timestamp = headers['x-lendloop-timestamp'];\nconst nonce = headers['x-lendloop-nonce'];\nconst signature = headers['x-lendloop-signature'];\nconst wellFormed =\n  /^\\d{1,12}$/.test(String(timestamp)) &&\n  /^[0-9a-f]{32}$/.test(String(nonce)) &&\n  /^v1=[0-9a-f]{64}$/.test(String(signature));\nconst fresh = wellFormed && Math.abs(Date.now() / 1000 - Number(timestamp)) <= MAX_SKEW_SECONDS;\nconst received = Buffer.from(String(signature ?? ''));\nconst expected = Buffer.from('v1=' + $input.first().json.computedHmac);\n// timingSafeEqual throws on different lengths, and the length is not secret.\nconst match = received.length === expected.length && timingSafeEqual(received, expected);\nconst authorized = fresh && match;\nreturn [{ json: { authorized, rejection: authorized ? null : 401 } }];"
+        }
+      },
+      {
+        "id": "a007",
+        "name": "Authorized?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "position": [
+          1100,
+          0
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict"
+            },
+            "conditions": [
+              {
+                "id": "a006",
+                "leftValue": "={{ $json.authorized }}",
+                "rightValue": "",
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true",
+                  "singleValue": true
+                }
+              }
+            ],
+            "combinator": "and"
+          },
+          "options": {}
+        }
+      },
+      {
+        "id": "a008",
+        "name": "Respond rejected",
+        "type": "n8n-nodes-base.respondToWebhook",
+        "typeVersion": 1.4,
+        "position": [
+          1320,
+          220
+        ],
+        "parameters": {
+          "respondWith": "json",
+          "responseBody": "={{ JSON.stringify({ error: $json.rejection === 413 ? \"payload_too_large\" : \"unauthorized\" }) }}",
+          "options": {
+            "responseCode": "={{ $json.rejection }}"
+          }
+        }
+      },
+      {
+        "id": "a009",
+        "name": "Parse event",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1320,
+          -120
+        ],
+        "parameters": {
+          "jsCode": "// Validates the body strictly (contract §2): exact keys, bounded strings.\n// Anything else is a 400. The message is composed here from the type and the\n// template, and the recipient is never read: Convex takes it from its own row.\nconst rawBody = Buffer.from($('Webhook').first().binary.data.data, 'base64').toString('utf8');\nconst invalid = [{ json: { valid: false } }];\nlet event;\ntry {\n  event = JSON.parse(rawBody);\n} catch (e) {\n  return invalid;\n}\nconst isObject = (x) => typeof x === 'object' && x !== null && !Array.isArray(x);\nconst hasExactKeys = (x, keys) => isObject(x) && Object.keys(x).sort().join() === [...keys].sort().join();\nconst text = (x, max) => typeof x === 'string' && x.length >= 1 && x.length <= max;\nconst date = (x) => typeof x === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(x);\nconst TYPES = ['loan.requested', 'loan.approved', 'loan.declined', 'loan.returned'];\n\nif (!hasExactKeys(event, ['version', 'eventId', 'type', 'occurredAt', 'loanRef', 'recipientRef', 'template'])) return invalid;\nconst t = event.template;\nif (\n  event.version !== 1 ||\n  !TYPES.includes(event.type) ||\n  !text(event.eventId, 128) ||\n  !event.eventId.startsWith(event.type + ':') ||\n  !text(event.occurredAt, 40) ||\n  !text(event.loanRef, 128) ||\n  !text(event.recipientRef, 128) ||\n  !hasExactKeys(t, ['toolName', 'startDate', 'endDate', 'reason']) ||\n  !text(t.toolName, 120) ||\n  !date(t.startDate) ||\n  !date(t.endDate) ||\n  !(t.reason === null || t.reason === 'listing_removed')\n) {\n  return invalid;\n}\n\nconst what = t.toolName + ' (' + t.startDate + ' → ' + t.endDate + ')';\nconst messages = {\n  'loan.requested': 'New request for ' + what + '.',\n  'loan.approved': 'Your request for ' + what + ' was approved.',\n  'loan.declined':\n    t.reason === 'listing_removed'\n      ? 'Your request for ' + what + ' was declined because the listing was removed.'\n      : 'Your request for ' + what + ' was declined.',\n  'loan.returned': 'The return of ' + t.toolName + ' was confirmed. Thank you!',\n};\nreturn [{ json: { valid: true, eventId: event.eventId, message: messages[event.type] } }];"
+        }
+      },
+      {
+        "id": "a011",
+        "name": "Valid?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "position": [
+          1540,
+          -120
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict"
+            },
+            "conditions": [
+              {
+                "id": "a010",
+                "leftValue": "={{ $json.valid }}",
+                "rightValue": "",
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true",
+                  "singleValue": true
+                }
+              }
+            ],
+            "combinator": "and"
+          },
+          "options": {}
+        }
+      },
+      {
+        "id": "a012",
+        "name": "Respond 400",
+        "type": "n8n-nodes-base.respondToWebhook",
+        "typeVersion": 1.4,
+        "position": [
+          1760,
+          100
+        ],
+        "parameters": {
+          "respondWith": "json",
+          "responseBody": "={{ JSON.stringify({ error: \"invalid_request\" }) }}",
+          "options": {
+            "responseCode": 400
+          }
+        }
+      },
+      {
+        "id": "a014",
+        "name": "Config",
+        "type": "n8n-nodes-base.set",
+        "typeVersion": 3.4,
+        "position": [
+          1760,
+          -240
+        ],
+        "parameters": {
+          "assignments": {
+            "assignments": [
+              {
+                "id": "a013",
+                "name": "convexSiteUrl",
+                "value": "http://host.docker.internal:3211",
+                "type": "string"
+              }
+            ]
+          },
+          "includeOtherFields": true,
+          "options": {}
+        }
+      },
+      {
+        "id": "a015",
+        "name": "Prepare write-back",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1980,
+          -240
+        ],
+        "parameters": {
+          "jsCode": "// One write-back attempt. Every attempt, including a retry, gets a new\n// timestamp, nonce and signature, but keeps the same eventId (contract §1).\n// The body is built as a string and sent as-is, so the signed bytes are the sent bytes.\nconst { createHash, randomBytes } = require('crypto');\nconst input = $input.first().json;\nconst attempt = (input.attempt ?? 0) + 1;\nconst body = JSON.stringify({ version: 1, eventId: input.eventId, message: input.message });\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst nonce = randomBytes(16).toString('hex');\nconst bodySha256 = createHash('sha256').update(body, 'utf8').digest('hex');\nconst canonical = ['v1', 'POST', '/automation/notifications', timestamp, nonce, bodySha256].join('\\n');\nreturn [{ json: { eventId: input.eventId, message: input.message, convexSiteUrl: input.convexSiteUrl, attempt, body, timestamp, nonce, canonical } }];"
+        }
+      },
+      {
+        "id": "a016",
+        "name": "HMAC outbound",
+        "type": "n8n-nodes-base.crypto",
+        "typeVersion": 2,
+        "position": [
+          2200,
+          -240
+        ],
+        "parameters": {
+          "action": "hmac",
+          "type": "SHA256",
+          "binaryData": false,
+          "value": "={{ $json.canonical }}",
+          "dataPropertyName": "computedHmac",
+          "encoding": "hex"
+        },
+        "credentials": {
+          "crypto": {
+            "id": "lendloopOutbound1",
+            "name": "LendLoop outbound sign"
+          }
+        }
+      },
+      {
+        "id": "a017",
+        "name": "Write back",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          2420,
+          -240
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "={{ $json.convexSiteUrl }}/automation/notifications",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "X-LendLoop-Timestamp",
+                "value": "={{ $json.timestamp }}"
+              },
+              {
+                "name": "X-LendLoop-Nonce",
+                "value": "={{ $json.nonce }}"
+              },
+              {
+                "name": "X-LendLoop-Signature",
+                "value": "={{ 'v1=' + $json.computedHmac }}"
+              }
+            ]
+          },
+          "sendBody": true,
+          "contentType": "raw",
+          "rawContentType": "application/json",
+          "body": "={{ $json.body }}",
+          "options": {
+            "timeout": 5000,
+            "response": {
+              "response": {
+                "neverError": true,
+                "fullResponse": true
+              }
+            }
+          }
+        },
+        "onError": "continueRegularOutput"
+      },
+      {
+        "id": "a018",
+        "name": "Classify answer",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          2640,
+          -240
+        ],
+        "parameters": {
+          "jsCode": "// Decides what to do with the write-back answer (contract §5):\n//   2xx with a known status  -> ok\n//   408, 429, 5xx, no answer -> retry, up to 3 times, then exhausted\n//   anything else            -> fatal (a retry cannot fix a rejected request)\nconst MAX_RETRIES = 3;\nconst sent = $('Prepare write-back').last().json;\nconst response = $input.first().json;\nconst status = Number(response.statusCode ?? 0);\nconst answer = response.body && typeof response.body === 'object' ? response.body.status : undefined;\nlet route;\nif (status >= 200 && status < 300) {\n  route = answer === 'delivered' || answer === 'duplicate' ? 'ok' : 'fatal';\n} else if (status === 0 || status === 408 || status === 429 || status >= 500) {\n  route = sent.attempt <= MAX_RETRIES ? 'retry' : 'exhausted';\n} else {\n  route = 'fatal';\n}\nreturn [{\n  json: {\n    route,\n    status: answer,\n    convexStatus: status,\n    eventId: sent.eventId,\n    message: sent.message,\n    convexSiteUrl: sent.convexSiteUrl,\n    attempt: sent.attempt,\n  },\n}];"
+        }
+      },
+      {
+        "id": "a019",
+        "name": "Route",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          2860,
+          -240
+        ],
+        "parameters": {
+          "mode": "expression",
+          "numberOutputs": 4,
+          "output": "={{ ['ok', 'retry', 'exhausted', 'fatal'].indexOf($json.route) }}"
+        }
+      },
+      {
+        "id": "a020",
+        "name": "Respond delivered",
+        "type": "n8n-nodes-base.respondToWebhook",
+        "typeVersion": 1.4,
+        "position": [
+          3080,
+          -440
+        ],
+        "parameters": {
+          "respondWith": "json",
+          "responseBody": "={{ JSON.stringify({ status: $json.status }) }}",
+          "options": {
+            "responseCode": 200
+          }
+        }
+      },
+      {
+        "id": "a021",
+        "name": "Wait before retry",
+        "type": "n8n-nodes-base.wait",
+        "typeVersion": 1.1,
+        "position": [
+          3080,
+          -240
+        ],
+        "parameters": {
+          "resume": "timeInterval",
+          "amount": "={{ Math.pow(2, $json.attempt) }}",
+          "unit": "seconds"
+        },
+        "webhookId": "6b1b6b5e-0a53-4d8e-9d3e-5d5f0c1a00a2"
+      },
+      {
+        "id": "a022",
+        "name": "Respond 503",
+        "type": "n8n-nodes-base.respondToWebhook",
+        "typeVersion": 1.4,
+        "position": [
+          3080,
+          -40
+        ],
+        "parameters": {
+          "respondWith": "json",
+          "responseBody": "={{ JSON.stringify({ error: \"writeback_unavailable\" }) }}",
+          "options": {
+            "responseCode": 503
+          }
+        }
+      },
+      {
+        "id": "a023",
+        "name": "Respond 422",
+        "type": "n8n-nodes-base.respondToWebhook",
+        "typeVersion": 1.4,
+        "position": [
+          3080,
+          160
+        ],
+        "parameters": {
+          "respondWith": "json",
+          "responseBody": "={{ JSON.stringify({ error: \"writeback_rejected\" }) }}",
+          "options": {
+            "responseCode": 422
+          }
+        }
+      },
+      {
+        "id": "a024",
+        "name": "Fail: retries used up",
+        "type": "n8n-nodes-base.stopAndError",
+        "typeVersion": 1,
+        "position": [
+          3300,
+          -40
+        ],
+        "parameters": {
+          "errorType": "errorMessage",
+          "errorMessage": "={{ \"Write-back failed after \" + $(\"Classify answer\").last().json.attempt + \" attempts (HTTP \" + $(\"Classify answer\").last().json.convexStatus + \")\" }}"
+        }
+      },
+      {
+        "id": "a025",
+        "name": "Fail: rejected",
+        "type": "n8n-nodes-base.stopAndError",
+        "typeVersion": 1,
+        "position": [
+          3300,
+          160
+        ],
+        "parameters": {
+          "errorType": "errorMessage",
+          "errorMessage": "={{ \"Write-back rejected (HTTP \" + $(\"Classify answer\").last().json.convexStatus + \")\" }}"
+        }
+      }
+    ],
+    "connections": {
+      "Webhook": {
+        "main": [
+          [
+            {
+              "node": "Hash raw body",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Hash raw body": {
+        "main": [
+          [
+            {
+              "node": "Build canonical",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Build canonical": {
+        "main": [
+          [
+            {
+              "node": "HMAC inbound",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "HMAC inbound": {
+        "main": [
+          [
+            {
+              "node": "Verify signature",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Verify signature": {
+        "main": [
+          [
+            {
+              "node": "Authorized?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Authorized?": {
+        "main": [
+          [
+            {
+              "node": "Parse event",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Respond rejected",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Parse event": {
+        "main": [
+          [
+            {
+              "node": "Valid?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Valid?": {
+        "main": [
+          [
+            {
+              "node": "Config",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Respond 400",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Config": {
+        "main": [
+          [
+            {
+              "node": "Prepare write-back",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Prepare write-back": {
+        "main": [
+          [
+            {
+              "node": "HMAC outbound",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "HMAC outbound": {
+        "main": [
+          [
+            {
+              "node": "Write back",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Write back": {
+        "main": [
+          [
+            {
+              "node": "Classify answer",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Classify answer": {
+        "main": [
+          [
+            {
+              "node": "Route",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Route": {
+        "main": [
+          [
+            {
+              "node": "Respond delivered",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Wait before retry",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Respond 503",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Respond 422",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Wait before retry": {
+        "main": [
+          [
+            {
+              "node": "Prepare write-back",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Respond 503": {
+        "main": [
+          [
+            {
+              "node": "Fail: retries used up",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Respond 422": {
+        "main": [
+          [
+            {
+              "node": "Fail: rejected",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "timezone": "UTC"
+    },
+    "active": false
+  }
+]
