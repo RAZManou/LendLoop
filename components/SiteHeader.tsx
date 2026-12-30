@@ -1,0 +1,61 @@
+"use client";
+
+import { SignInButton, UserButton } from "@clerk/nextjs";
+import { Authenticated, AuthLoading, Unauthenticated } from "convex/react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { CurrentUser } from "@/components/CurrentUser";
+import { buttonClass } from "@/components/ui/styles";
+
+// Later screens add their links here.
+const NAV = [{ href: "/tools", label: "All tools" }] as const;
+
+export function SiteHeader() {
+  const pathname = usePathname();
+  return (
+    <header className="border-b border-stone-200 bg-white">
+      <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
+        <div className="flex items-center gap-5">
+          <Link href="/" className="text-lg font-semibold">
+            LendLoop
+          </Link>
+          {/* Convex's auth components wait until Convex has validated the token,
+              not just until Clerk has a session. */}
+          <Authenticated>
+            <nav aria-label="Main" className="flex gap-4 text-sm">
+              {NAV.map((item) => {
+                const current = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={current ? "page" : undefined}
+                    className={current ? "font-semibold text-stone-900 underline underline-offset-4" : "text-stone-600 hover:text-stone-900"}
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </nav>
+          </Authenticated>
+        </div>
+        <AuthLoading>
+          <span className="text-sm text-stone-500">Loading…</span>
+        </AuthLoading>
+        <Unauthenticated>
+          <SignInButton mode="modal">
+            <button type="button" className={buttonClass}>
+              Sign in
+            </button>
+          </SignInButton>
+        </Unauthenticated>
+        <Authenticated>
+          <div className="flex items-center gap-3">
+            <CurrentUser />
+            <UserButton />
+          </div>
+        </Authenticated>
+      </div>
+    </header>
+  );
+}

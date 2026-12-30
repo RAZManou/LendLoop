@@ -12,3 +12,15 @@ export function errorMessage(error: unknown): string {
   }
   return "Something went wrong. Please try again.";
 }
+
+// The machine-readable code, for screens that word a specific error better
+// than the generic server message.
+export function errorCode(error: unknown): string | null {
+  if (error instanceof ConvexError) {
+    const data: unknown = error.data;
+    if (typeof data === "object" && data !== null && "code" in data && typeof data.code === "string") {
+      return data.code;
+    }
+  }
+  return null;
+}

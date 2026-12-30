@@ -5,8 +5,8 @@
 
 ## Current status
 
-- **Current milestone:** M2 done (M2.1 to M2.4). M3 is next.
-- **Next step:** run `/mnext`. It will propose **M3.1** (landing polish, All tools, tool detail and request form).
+- **Current milestone:** M3 in progress (M3.1 done).
+- **Next step:** run `/mnext`. It will propose **M3.2** (My listings, My requests, Incoming requests, Notifications).
 - **Waiting on the owner:** nothing.
 
 ## Work items
@@ -24,7 +24,7 @@ Milestones from `docs/implementation-plan.md` §8, split into PR-sized items.
 | M2.2 | Loan state machine, date rules, availability derivation, overlap/overdue guards, concurrent-approval tests, outbox rows | M2.1 | ✅ Done | [PR #6](https://github.com/RAZManou/LendLoop/pull/6) |
 | M2.3 | Admin functions (remove listing, all loans, users, trusted lender); loan read queries (`listMine`, `listIncoming`, `get`); fictional seed data | M2.2 | ✅ Done | [PR #7](https://github.com/RAZManou/LendLoop/pull/7) |
 | M2.4 | Thin vertical-slice page (sign in, list a tool, borrow, approve, see the outbox row); Clerk demo users | M2.3 | ✅ Done | [PR #8](https://github.com/RAZManou/LendLoop/pull/8) |
-| M3.1 | UI: landing polish, All tools (filter + availability), tool detail + request form | M2.4 | ⏳ To do | |
+| M3.1 | UI: landing polish, All tools (filter + availability), tool detail + request form | M2.4 | ✅ Done | [PR #9](https://github.com/RAZManou/LendLoop/pull/9) |
 | M3.2 | UI: My listings, My requests, Incoming requests, Notifications | M3.1 | ⏳ To do | |
 | M3.3 | UI: Admin views; responsive/a11y pass | M3.2 | ⏳ To do | |
 | M4.1 | Signing library + test vectors; signed `/automation/*` HTTP endpoints + contract tests | M1.2, M2.3 | ⏳ To do | |
@@ -52,6 +52,7 @@ Milestones from `docs/implementation-plan.md` §8, split into PR-sized items.
 | 2026-12-30 | M2.2: `by_borrower` replaced by `by_borrower_status` (the 10-pending limit becomes an exact bounded read). New error codes `INVALID_TRANSITION` and `LIMIT_REACHED` |
 | 2026-12-30 | M2.4: added `loans.listEvents` (participants and admins only, no recipient or event ID) so the slice page can show the outbox rows without an admin account |
 | 2026-12-30 | M2.3 split in two: backend (admin functions, loan reads, seed) and the vertical-slice page (new M2.4). Added `admin.listUsers`, which the trusted-lender screen needs to pick a user |
+| 2026-12-30 | M3.1: the request form has dates only. `loans` has no message field and M3.1 makes no backend change |
 
 ## Owner setup checklist
 

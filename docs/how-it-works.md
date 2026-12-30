@@ -21,6 +21,7 @@ This document explains, in plain language and in detail, **how every piece of Le
 8. [Loans: dates, states, availability and conflicts](#8-loans-dates-states-availability-and-conflicts)
    - [8b. Admin functions and demo data](#8b-admin-functions)
    - [8c. The vertical-slice page](#8c-the-vertical-slice-page)
+   - [8d. The product screens: All tools, tool detail, request form](#8d-the-product-screens-all-tools-tool-detail-request-form)
 9. [Automation part 1: the outbox](#9-automation-part-1-the-outbox)
 10. [Automation part 2: signing requests (HMAC v1)](#10-automation-part-2-signing-requests-hmac-v1)
 11. [Workflow A: request notifications, step by step](#11-workflow-a-request-notifications-step-by-step)
@@ -219,7 +220,7 @@ The full matrix is in `implementation-plan.md` §6.
 
 `🧪 Implemented & tested` (M1.1, polished in M3.1)
 
-The landing page (`app/page.tsx` → `components/PublicToolList.tsx`) calls **one dedicated public query**, `tools.listPublicAvailable`, which:
+The landing page (`app/page.tsx` → `components/PublicToolList.tsx`) shows a sign-in button to visitors and a "Browse all tools" link to signed-in users. The list itself calls **one dedicated public query**, `tools.listPublicAvailable`, which:
 
 1. Reads active tools through the `by_status` index, newest first, capped at 50 results.
 2. Keeps only tools that are **available today** (see §8). Tools that are on loan or overdue today are left out.
@@ -370,7 +371,7 @@ Result: **exactly one** approval wins. No locks are needed; serializable transac
 
 ## 8c. The vertical-slice page
 
-`🧪 Implemented & tested` (M2.4) for the backend read. The page itself is checked by hand: there are no browser tests until M5.1. It lives at `/slice` and is replaced by the real screens in M3.
+`🧪 Implemented & tested` (M2.4) for the backend read. The page itself is checked by hand: there are no browser tests until M5.1. It lives at `/slice` and stays as a developer walkthrough of the backend. The real screens are in §8d.
 
 **Why it exists:** it proves the whole chain from a real browser before the polished UI is built. Clerk sign-in, a Convex mutation, the state machine and the outbox row are all exercised by clicking.
 
@@ -386,6 +387,37 @@ Result: **exactly one** approval wins. No locks are needed; serializable transac
 - **The page waits for your `users` row.** Every private function needs it (see §4), so the sections render only once `users.current` returns something. Rendering them earlier would make their queries throw.
 - **Errors are safe to show.** Our errors carry a fixed message (`convex/lib/errors.ts`), and `lib/errorMessage.ts` shows that message. Anything else becomes a generic sentence.
 - **The UI is not the security.** The Approve button appears only for the lender, but `requireLender` in Convex is what actually blocks anyone else.
+
+---
+
+## 8d. The product screens: All tools, tool detail, request form
+
+`🧪 Implemented & tested` for the date rules (M3.1, unit tests). The screens themselves are checked by hand: there are no browser tests until M5.1. My listings, My requests, Incoming and Notifications come in M3.2, and the admin views in M3.3.
+
+**The shared pieces**
+
+- **`SiteHeader`** sits in the root layout, so every page has the same header: logo, the "All tools" link (signed-in users only), sign-in or the user menu. It also holds `CurrentUser`, which creates your `users` row right after sign-in (see §4).
+- **`SignedInGate`** wraps each private screen. A visitor sees a sign-in prompt. A signed-in user sees the content once their `users` row exists, because a private query run before that would throw. It is UX only: the Convex queries refuse a signed-out caller on their own.
+- **`AvailabilityBadge`** shows the state with an icon *and* a word (✓ Available, ⏱ On loan until a date, ⚠ Overdue since a date), never color alone.
+- **`LoadingMessage`, `EmptyMessage`, `ErrorMessage`** give every screen the same three states.
+
+**All tools (`/tools`)**
+
+- Calls `tools.listActive`. The category filter is an argument of that query, served by the `by_status_category` index, so the browser never downloads tools it will not show.
+- Each card links to the detail page and shows the owner's name, a "Trusted lender" mark, and today's availability. Your own tools are marked "Your tool".
+
+**Tool detail (`/tools/<id>`)**
+
+- The ID in the URL is untrusted text. `tools.get` validates it as a tool ID and answers `NOT_FOUND` for a missing tool or for an archived tool you do not own. `error.tsx` catches that and shows the safe message with a way back.
+- "Already booked" lists the approved ranges from `tools.checkAvailability` over the next 180 days, the furthest ahead a loan may start. The ranges carry no borrower name.
+
+**The request form (`components/tools/RequestForm.tsx`)**
+
+- **Client checks are hints.** `lib/loanForm.ts` reuses the pure rules from `convex/lib/loanRules.ts` (no past start, end not before start, at most 30 days, at most 180 days ahead) and also compares the dates with the booked ranges. The button stays disabled and a sentence says what to change. The browser's clock and the page's data can be wrong or edited, so `loans.request` checks every rule again with the server's own clock.
+- **Double-submit protection.** A click sets a `useRef` flag at once, because a React state update would only apply after the next render, and two fast clicks could both pass. The button also shows "Sending…" and is disabled while the request runs.
+- **Errors.** A `CONFLICT` (the dates were taken a moment ago, or you already asked for this tool) becomes a sentence that says what to change. Every other code shows its fixed server message.
+- **No message field.** The request carries only the tool and the dates. The data model has no free-text message on a loan, so none was added.
+- **Your own tool.** The owner sees "You cannot borrow your own tool" instead of the form. Convex would answer `FORBIDDEN` anyway.
 
 ---
 
