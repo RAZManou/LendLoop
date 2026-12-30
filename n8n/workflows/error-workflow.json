@@ -1,0 +1,310 @@
+[
+  {
+    "id": "lendloopErrorFlow1",
+    "name": "LendLoop – Error reporter",
+    "nodes": [
+      {
+        "id": "e001",
+        "name": "Error Trigger",
+        "type": "n8n-nodes-base.errorTrigger",
+        "typeVersion": 1,
+        "position": [
+          0,
+          0
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "e002",
+        "name": "Sanitize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          220,
+          0
+        ],
+        "parameters": {
+          "jsCode": "// Keeps only four short fields (contract §3.4). The stack trace and the data of\n// the failed execution are dropped. Links are masked and the text is bounded, so\n// a report cannot carry a payload or a long secret-looking string.\nconst { execution = {}, workflow = {} } = $input.first().json;\nconst clean = (value, max, fallback) => {\n  const text = String(value ?? '').replace(/https?:\\/\\/\\S+/gi, '[url]').replace(/\\s+/g, ' ').trim().slice(0, max);\n  return text === '' ? fallback : text;\n};\nreturn [{\n  json: {\n    workflowName: clean(workflow.name, 120, 'unknown'),\n    executionId: clean(execution.id, 64, 'unknown'),\n    lastNode: clean(execution.lastNodeExecuted, 120, 'unknown'),\n    message: clean(execution.error?.message, 500, 'unknown error'),\n  },\n}];"
+        }
+      },
+      {
+        "id": "e003",
+        "name": "Config",
+        "type": "n8n-nodes-base.set",
+        "typeVersion": 3.4,
+        "position": [
+          440,
+          0
+        ],
+        "parameters": {
+          "assignments": {
+            "assignments": [
+              {
+                "id": "e004",
+                "name": "convexSiteUrl",
+                "value": "http://host.docker.internal:3211",
+                "type": "string"
+              }
+            ]
+          },
+          "includeOtherFields": true,
+          "options": {}
+        }
+      },
+      {
+        "id": "e005",
+        "name": "Prepare report",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          660,
+          0
+        ],
+        "parameters": {
+          "jsCode": "// One report attempt. Every attempt, including a retry, gets a new timestamp,\n// nonce and signature (contract §1).\nconst { createHash, randomBytes } = require('crypto');\nconst input = $input.first().json;\nconst attempt = (input.attempt ?? 0) + 1;\nconst report = { workflowName: input.workflowName, executionId: input.executionId, lastNode: input.lastNode, message: input.message };\nconst body = JSON.stringify({ version: 1, ...report });\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst nonce = randomBytes(16).toString('hex');\nconst bodySha256 = createHash('sha256').update(body, 'utf8').digest('hex');\nconst canonical = ['v1', 'POST', '/automation/workflow-failures', timestamp, nonce, bodySha256].join('\\n');\nreturn [{ json: { ...report, convexSiteUrl: input.convexSiteUrl, attempt, body, timestamp, nonce, canonical } }];"
+        }
+      },
+      {
+        "id": "e006",
+        "name": "HMAC outbound",
+        "type": "n8n-nodes-base.crypto",
+        "typeVersion": 2,
+        "position": [
+          880,
+          0
+        ],
+        "parameters": {
+          "action": "hmac",
+          "type": "SHA256",
+          "binaryData": false,
+          "value": "={{ $json.canonical }}",
+          "dataPropertyName": "computedHmac",
+          "encoding": "hex"
+        },
+        "credentials": {
+          "crypto": {
+            "id": "lendloopOutbound1",
+            "name": "LendLoop outbound sign"
+          }
+        }
+      },
+      {
+        "id": "e007",
+        "name": "Send report",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1100,
+          0
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "={{ $json.convexSiteUrl }}/automation/workflow-failures",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "X-LendLoop-Timestamp",
+                "value": "={{ $json.timestamp }}"
+              },
+              {
+                "name": "X-LendLoop-Nonce",
+                "value": "={{ $json.nonce }}"
+              },
+              {
+                "name": "X-LendLoop-Signature",
+                "value": "={{ 'v1=' + $json.computedHmac }}"
+              }
+            ]
+          },
+          "sendBody": true,
+          "contentType": "raw",
+          "rawContentType": "application/json",
+          "body": "={{ $json.body }}",
+          "options": {
+            "timeout": 5000,
+            "response": {
+              "response": {
+                "neverError": true,
+                "fullResponse": true
+              }
+            }
+          }
+        },
+        "onError": "continueRegularOutput"
+      },
+      {
+        "id": "e008",
+        "name": "Classify answer",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1320,
+          0
+        ],
+        "parameters": {
+          "jsCode": "// Same rule as the workflows: retry network errors, 408, 429 and 5xx, up to 3\n// times. Anything else is final.\nconst MAX_RETRIES = 3;\nconst sent = $('Prepare report').last().json;\nconst response = $input.first().json;\nconst status = Number(response.statusCode ?? 0);\nconst answer = response.body && typeof response.body === 'object' ? response.body.status : undefined;\nlet route;\nif (status >= 200 && status < 300) {\n  route = answer === 'recorded' ? 'ok' : 'fail';\n} else if (status === 0 || status === 408 || status === 429 || status >= 500) {\n  route = sent.attempt <= MAX_RETRIES ? 'retry' : 'fail';\n} else {\n  route = 'fail';\n}\nreturn [{\n  json: {\n    route,\n    convexStatus: status,\n    convexSiteUrl: sent.convexSiteUrl,\n    workflowName: sent.workflowName,\n    executionId: sent.executionId,\n    lastNode: sent.lastNode,\n    message: sent.message,\n    attempt: sent.attempt,\n  },\n}];"
+        }
+      },
+      {
+        "id": "e009",
+        "name": "Route",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          1540,
+          0
+        ],
+        "parameters": {
+          "mode": "expression",
+          "numberOutputs": 3,
+          "output": "={{ ['ok', 'retry', 'fail'].indexOf($json.route) }}"
+        }
+      },
+      {
+        "id": "e010",
+        "name": "Wait before retry",
+        "type": "n8n-nodes-base.wait",
+        "typeVersion": 1.1,
+        "position": [
+          1760,
+          100
+        ],
+        "parameters": {
+          "resume": "timeInterval",
+          "amount": "={{ Math.pow(2, $json.attempt) }}",
+          "unit": "seconds"
+        },
+        "webhookId": "6b1b6b5e-0a53-4d8e-9d3e-5d5f0c1c00c1"
+      },
+      {
+        "id": "e011",
+        "name": "Fail: report not delivered",
+        "type": "n8n-nodes-base.stopAndError",
+        "typeVersion": 1,
+        "position": [
+          1760,
+          260
+        ],
+        "parameters": {
+          "errorType": "errorMessage",
+          "errorMessage": "={{ \"Failure report not delivered after \" + $json.attempt + \" attempt(s) (HTTP \" + $json.convexStatus + \")\" }}"
+        }
+      }
+    ],
+    "connections": {
+      "Error Trigger": {
+        "main": [
+          [
+            {
+              "node": "Sanitize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Sanitize": {
+        "main": [
+          [
+            {
+              "node": "Config",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Config": {
+        "main": [
+          [
+            {
+              "node": "Prepare report",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Prepare report": {
+        "main": [
+          [
+            {
+              "node": "HMAC outbound",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "HMAC outbound": {
+        "main": [
+          [
+            {
+              "node": "Send report",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send report": {
+        "main": [
+          [
+            {
+              "node": "Classify answer",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Classify answer": {
+        "main": [
+          [
+            {
+              "node": "Route",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Route": {
+        "main": [
+          [],
+          [
+            {
+              "node": "Wait before retry",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Fail: report not delivered",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Wait before retry": {
+        "main": [
+          [
+            {
+              "node": "Prepare report",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "timezone": "UTC"
+    },
+    "active": false
+  }
+]

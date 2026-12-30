@@ -659,7 +659,8 @@
     },
     "settings": {
       "executionOrder": "v1",
-      "timezone": "UTC"
+      "timezone": "UTC",
+      "errorWorkflow": "lendloopErrorFlow1"
     },
     "active": false
   }

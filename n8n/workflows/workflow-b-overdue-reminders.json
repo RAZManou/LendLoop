@@ -1,0 +1,753 @@
+[
+  {
+    "id": "lendloopWorkflowB1",
+    "name": "LendLoop – Overdue reminders",
+    "nodes": [
+      {
+        "id": "b001",
+        "name": "Every day at 07:00 UTC",
+        "type": "n8n-nodes-base.scheduleTrigger",
+        "typeVersion": 1.2,
+        "position": [
+          0,
+          -120
+        ],
+        "parameters": {
+          "rule": {
+            "interval": [
+              {
+                "field": "cronExpression",
+                "expression": "0 7 * * *"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "b002",
+        "name": "Run now (manual test)",
+        "type": "n8n-nodes-base.manualTrigger",
+        "typeVersion": 1,
+        "position": [
+          0,
+          80
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "b003",
+        "name": "Config",
+        "type": "n8n-nodes-base.set",
+        "typeVersion": 3.4,
+        "position": [
+          220,
+          0
+        ],
+        "parameters": {
+          "assignments": {
+            "assignments": [
+              {
+                "id": "b004",
+                "name": "convexSiteUrl",
+                "value": "http://host.docker.internal:3211",
+                "type": "string"
+              }
+            ]
+          },
+          "includeOtherFields": true,
+          "options": {}
+        }
+      },
+      {
+        "id": "b005",
+        "name": "Prepare list",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          440,
+          0
+        ],
+        "parameters": {
+          "jsCode": "// One fetch attempt for one page of overdue loans. Every attempt, including a\n// retry, gets a new timestamp, nonce and signature (contract §1). The body is\n// built as a string and sent as-is, so the signed bytes are the sent bytes.\nconst { createHash, randomBytes } = require('crypto');\nconst PAGE_SIZE = 50;\nconst input = $input.first().json;\nconst attempt = (input.attempt ?? 0) + 1;\nconst cursor = input.cursor ?? null;\nconst body = JSON.stringify({ version: 1, cursor, limit: PAGE_SIZE });\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst nonce = randomBytes(16).toString('hex');\nconst bodySha256 = createHash('sha256').update(body, 'utf8').digest('hex');\nconst canonical = ['v1', 'POST', '/automation/overdue/list', timestamp, nonce, bodySha256].join('\\n');\nreturn [{ json: { convexSiteUrl: input.convexSiteUrl, cursor, page: input.page ?? 1, collected: input.collected ?? [], attempt, body, timestamp, nonce, canonical } }];"
+        }
+      },
+      {
+        "id": "b006",
+        "name": "HMAC outbound (list)",
+        "type": "n8n-nodes-base.crypto",
+        "typeVersion": 2,
+        "position": [
+          660,
+          0
+        ],
+        "parameters": {
+          "action": "hmac",
+          "type": "SHA256",
+          "binaryData": false,
+          "value": "={{ $json.canonical }}",
+          "dataPropertyName": "computedHmac",
+          "encoding": "hex"
+        },
+        "credentials": {
+          "crypto": {
+            "id": "lendloopOutbound1",
+            "name": "LendLoop outbound sign"
+          }
+        }
+      },
+      {
+        "id": "b007",
+        "name": "Fetch overdue",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          880,
+          0
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "={{ $json.convexSiteUrl }}/automation/overdue/list",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "X-LendLoop-Timestamp",
+                "value": "={{ $json.timestamp }}"
+              },
+              {
+                "name": "X-LendLoop-Nonce",
+                "value": "={{ $json.nonce }}"
+              },
+              {
+                "name": "X-LendLoop-Signature",
+                "value": "={{ 'v1=' + $json.computedHmac }}"
+              }
+            ]
+          },
+          "sendBody": true,
+          "contentType": "raw",
+          "rawContentType": "application/json",
+          "body": "={{ $json.body }}",
+          "options": {
+            "timeout": 5000,
+            "response": {
+              "response": {
+                "neverError": true,
+                "fullResponse": true
+              }
+            }
+          }
+        },
+        "onError": "continueRegularOutput"
+      },
+      {
+        "id": "b008",
+        "name": "Classify list answer",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1100,
+          0
+        ],
+        "parameters": {
+          "jsCode": "// Decides what to do with the answer (contract §5):\n//   2xx with a well-formed page -> ok\n//   408, 429, 5xx, no answer    -> retry, up to 3 times, then fail\n//   anything else               -> fail (a retry cannot fix a rejected request)\nconst MAX_RETRIES = 3;\nconst sent = $('Prepare list').last().json;\nconst response = $input.first().json;\nconst status = Number(response.statusCode ?? 0);\nconst page = response.body;\nconst isDate = (x) => typeof x === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(x);\nconst wellFormed =\n  typeof page === 'object' && page !== null &&\n  Array.isArray(page.items) &&\n  (page.nextCursor === null || typeof page.nextCursor === 'string') &&\n  page.items.every(\n    (i) =>\n      typeof i === 'object' && i !== null &&\n      typeof i.loanRef === 'string' && i.loanRef.length >= 1 && i.loanRef.length <= 128 &&\n      typeof i.toolName === 'string' && i.toolName.length <= 120 &&\n      isDate(i.endDate) && Number.isInteger(i.daysOverdue) && i.daysOverdue >= 1,\n  );\nlet route;\nif (status >= 200 && status < 300) {\n  route = wellFormed ? 'ok' : 'fail';\n} else if (status === 0 || status === 408 || status === 429 || status >= 500) {\n  route = sent.attempt <= MAX_RETRIES ? 'retry' : 'fail';\n} else {\n  route = 'fail';\n}\nreturn [{\n  json: {\n    route,\n    convexStatus: status,\n    convexSiteUrl: sent.convexSiteUrl,\n    cursor: sent.cursor,\n    page: sent.page,\n    collected: sent.collected,\n    attempt: sent.attempt,\n    items: route === 'ok' ? page.items : [],\n    nextCursor: route === 'ok' ? page.nextCursor : null,\n  },\n}];"
+        }
+      },
+      {
+        "id": "b009",
+        "name": "Route list",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          1320,
+          0
+        ],
+        "parameters": {
+          "mode": "expression",
+          "numberOutputs": 3,
+          "output": "={{ ['ok', 'retry', 'fail'].indexOf($json.route) }}"
+        }
+      },
+      {
+        "id": "b010",
+        "name": "Collect page",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1540,
+          -120
+        ],
+        "parameters": {
+          "jsCode": "// Adds this page to the list and says whether there is another one.\nconst r = $input.first().json;\nconst collected = [\n  ...r.collected,\n  ...r.items.map((i) => ({ loanRef: i.loanRef, toolName: i.toolName, endDate: i.endDate, daysOverdue: i.daysOverdue })),\n];\nreturn [{ json: { convexSiteUrl: r.convexSiteUrl, collected, cursor: r.nextCursor, page: r.page + 1, attempt: 0, more: r.nextCursor !== null } }];"
+        }
+      },
+      {
+        "id": "b011",
+        "name": "More pages?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "position": [
+          1760,
+          -120
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict"
+            },
+            "conditions": [
+              {
+                "id": "b012",
+                "leftValue": "={{ $json.more }}",
+                "rightValue": "",
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true",
+                  "singleValue": true
+                }
+              }
+            ],
+            "combinator": "and"
+          },
+          "options": {}
+        }
+      },
+      {
+        "id": "b013",
+        "name": "Wait before retry (list)",
+        "type": "n8n-nodes-base.wait",
+        "typeVersion": 1.1,
+        "position": [
+          1540,
+          60
+        ],
+        "parameters": {
+          "resume": "timeInterval",
+          "amount": "={{ Math.pow(2, $json.attempt) }}",
+          "unit": "seconds"
+        },
+        "webhookId": "6b1b6b5e-0a53-4d8e-9d3e-5d5f0c1b00b1"
+      },
+      {
+        "id": "b014",
+        "name": "Fail: list unavailable",
+        "type": "n8n-nodes-base.stopAndError",
+        "typeVersion": 1,
+        "position": [
+          1540,
+          240
+        ],
+        "parameters": {
+          "errorType": "errorMessage",
+          "errorMessage": "={{ \"Overdue list failed after \" + $json.attempt + \" attempt(s) (HTTP \" + $json.convexStatus + \")\" }}"
+        }
+      },
+      {
+        "id": "b015",
+        "name": "Build reminders",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1980,
+          -60
+        ],
+        "parameters": {
+          "jsCode": "// One item per overdue loan. The text is composed here from fields that Convex\n// itself returned, and the recipient is never named: Convex finds the borrower.\nconst { collected, convexSiteUrl } = $input.first().json;\nreturn collected.map((loan) => ({\n  json: {\n    convexSiteUrl,\n    loanRef: loan.loanRef,\n    attempt: 0,\n    message:\n      'Reminder: ' + loan.toolName + ' was due back on ' + loan.endDate + '. It is ' +\n      loan.daysOverdue + (loan.daysOverdue === 1 ? ' day' : ' days') + ' overdue.',\n  },\n}));"
+        }
+      },
+      {
+        "id": "b016",
+        "name": "Loop Over Items",
+        "type": "n8n-nodes-base.splitInBatches",
+        "typeVersion": 3,
+        "position": [
+          2200,
+          -60
+        ],
+        "parameters": {
+          "batchSize": 10,
+          "options": {}
+        }
+      },
+      {
+        "id": "b017",
+        "name": "Prepare reminder",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          2420,
+          100
+        ],
+        "parameters": {
+          "jsCode": "// One write-back attempt per loan, signed separately: each attempt, including a\n// retry, gets its own nonce and signature (contract §1).\nconst { createHash, randomBytes } = require('crypto');\nreturn $input.all().map((item) => {\n  const input = item.json;\n  const attempt = (input.attempt ?? 0) + 1;\n  const body = JSON.stringify({ version: 1, loanRef: input.loanRef, message: input.message });\n  const timestamp = String(Math.floor(Date.now() / 1000));\nconst nonce = randomBytes(16).toString('hex');\nconst bodySha256 = createHash('sha256').update(body, 'utf8').digest('hex');\nconst canonical = ['v1', 'POST', '/automation/reminders', timestamp, nonce, bodySha256].join('\\n');\n  return { json: { convexSiteUrl: input.convexSiteUrl, loanRef: input.loanRef, message: input.message, attempt, body, timestamp, nonce, canonical } };\n});"
+        }
+      },
+      {
+        "id": "b018",
+        "name": "HMAC outbound (reminders)",
+        "type": "n8n-nodes-base.crypto",
+        "typeVersion": 2,
+        "position": [
+          2640,
+          100
+        ],
+        "parameters": {
+          "action": "hmac",
+          "type": "SHA256",
+          "binaryData": false,
+          "value": "={{ $json.canonical }}",
+          "dataPropertyName": "computedHmac",
+          "encoding": "hex"
+        },
+        "credentials": {
+          "crypto": {
+            "id": "lendloopOutbound1",
+            "name": "LendLoop outbound sign"
+          }
+        }
+      },
+      {
+        "id": "b019",
+        "name": "Write reminder",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          2860,
+          100
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "={{ $json.convexSiteUrl }}/automation/reminders",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "X-LendLoop-Timestamp",
+                "value": "={{ $json.timestamp }}"
+              },
+              {
+                "name": "X-LendLoop-Nonce",
+                "value": "={{ $json.nonce }}"
+              },
+              {
+                "name": "X-LendLoop-Signature",
+                "value": "={{ 'v1=' + $json.computedHmac }}"
+              }
+            ]
+          },
+          "sendBody": true,
+          "contentType": "raw",
+          "rawContentType": "application/json",
+          "body": "={{ $json.body }}",
+          "options": {
+            "timeout": 5000,
+            "response": {
+              "response": {
+                "neverError": true,
+                "fullResponse": true
+              }
+            }
+          }
+        },
+        "onError": "continueRegularOutput"
+      },
+      {
+        "id": "b020",
+        "name": "Classify reminder answers",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          3080,
+          100
+        ],
+        "parameters": {
+          "jsCode": "// One verdict per loan. The HTTP node answers in the order it was given, so\n// answer i belongs to the request prepared as item i.\n//   recorded, duplicate, skipped -> done (all three are normal)\n//   408, 429, 5xx, no answer     -> retry, up to 3 times, then failed\n//   anything else                -> failed\nconst MAX_RETRIES = 3;\nconst sent = $('Prepare reminder').all();\nreturn $input.all().map((item, i) => {\n  const request = sent[i].json;\n  const response = item.json;\n  const status = Number(response.statusCode ?? 0);\n  const answer = response.body && typeof response.body === 'object' ? response.body.status : undefined;\n  let outcome;\n  if (status >= 200 && status < 300) {\n    outcome = ['recorded', 'duplicate', 'skipped'].includes(answer) ? answer : 'failed';\n  } else if (status === 0 || status === 408 || status === 429 || status >= 500) {\n    outcome = request.attempt <= MAX_RETRIES ? 'retry' : 'failed';\n  } else {\n    outcome = 'failed';\n  }\n  return {\n    json: {\n      outcome,\n      convexStatus: status,\n      convexSiteUrl: request.convexSiteUrl,\n      loanRef: request.loanRef,\n      message: request.message,\n      attempt: request.attempt,\n    },\n  };\n});"
+        }
+      },
+      {
+        "id": "b021",
+        "name": "Retry?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "position": [
+          3300,
+          100
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict"
+            },
+            "conditions": [
+              {
+                "id": "b022",
+                "leftValue": "={{ $json.outcome }}",
+                "rightValue": "retry",
+                "operator": {
+                  "type": "string",
+                  "operation": "equals"
+                }
+              }
+            ],
+            "combinator": "and"
+          },
+          "options": {}
+        }
+      },
+      {
+        "id": "b023",
+        "name": "Wait before retry (reminders)",
+        "type": "n8n-nodes-base.wait",
+        "typeVersion": 1.1,
+        "position": [
+          3520,
+          240
+        ],
+        "parameters": {
+          "resume": "timeInterval",
+          "amount": "={{ Math.pow(2, $json.attempt) }}",
+          "unit": "seconds"
+        },
+        "webhookId": "6b1b6b5e-0a53-4d8e-9d3e-5d5f0c1b00b2"
+      },
+      {
+        "id": "b024",
+        "name": "Summarize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          2420,
+          -240
+        ],
+        "parameters": {
+          "jsCode": "// Counts the verdicts. A failed loan does not stop the others: the run goes on\n// and fails once at the end, so the error workflow fires once per run.\nconst items = $input.all().map((item) => item.json);\nconst count = (outcome) => items.filter((item) => item.outcome === outcome).length;\nreturn [{ json: { total: items.length, recorded: count('recorded'), duplicate: count('duplicate'), skipped: count('skipped'), failed: count('failed') } }];"
+        }
+      },
+      {
+        "id": "b025",
+        "name": "Any failed?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "position": [
+          2640,
+          -240
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict"
+            },
+            "conditions": [
+              {
+                "id": "b026",
+                "leftValue": "={{ $json.failed }}",
+                "rightValue": 0,
+                "operator": {
+                  "type": "number",
+                  "operation": "gt"
+                }
+              }
+            ],
+            "combinator": "and"
+          },
+          "options": {}
+        }
+      },
+      {
+        "id": "b027",
+        "name": "Fail: reminders failed",
+        "type": "n8n-nodes-base.stopAndError",
+        "typeVersion": 1,
+        "position": [
+          2860,
+          -240
+        ],
+        "parameters": {
+          "errorType": "errorMessage",
+          "errorMessage": "={{ $json.failed + \" of \" + $json.total + \" reminders failed\" }}"
+        }
+      }
+    ],
+    "connections": {
+      "Every day at 07:00 UTC": {
+        "main": [
+          [
+            {
+              "node": "Config",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Run now (manual test)": {
+        "main": [
+          [
+            {
+              "node": "Config",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Config": {
+        "main": [
+          [
+            {
+              "node": "Prepare list",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Prepare list": {
+        "main": [
+          [
+            {
+              "node": "HMAC outbound (list)",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "HMAC outbound (list)": {
+        "main": [
+          [
+            {
+              "node": "Fetch overdue",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Fetch overdue": {
+        "main": [
+          [
+            {
+              "node": "Classify list answer",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Classify list answer": {
+        "main": [
+          [
+            {
+              "node": "Route list",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Route list": {
+        "main": [
+          [
+            {
+              "node": "Collect page",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Wait before retry (list)",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Fail: list unavailable",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Collect page": {
+        "main": [
+          [
+            {
+              "node": "More pages?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "More pages?": {
+        "main": [
+          [
+            {
+              "node": "Prepare list",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Build reminders",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Wait before retry (list)": {
+        "main": [
+          [
+            {
+              "node": "Prepare list",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Build reminders": {
+        "main": [
+          [
+            {
+              "node": "Loop Over Items",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Loop Over Items": {
+        "main": [
+          [
+            {
+              "node": "Summarize",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Prepare reminder",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Prepare reminder": {
+        "main": [
+          [
+            {
+              "node": "HMAC outbound (reminders)",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "HMAC outbound (reminders)": {
+        "main": [
+          [
+            {
+              "node": "Write reminder",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Write reminder": {
+        "main": [
+          [
+            {
+              "node": "Classify reminder answers",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Classify reminder answers": {
+        "main": [
+          [
+            {
+              "node": "Retry?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Retry?": {
+        "main": [
+          [
+            {
+              "node": "Wait before retry (reminders)",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Loop Over Items",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Wait before retry (reminders)": {
+        "main": [
+          [
+            {
+              "node": "Prepare reminder",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Summarize": {
+        "main": [
+          [
+            {
+              "node": "Any failed?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Any failed?": {
+        "main": [
+          [
+            {
+              "node": "Fail: reminders failed",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          []
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "timezone": "UTC",
+      "errorWorkflow": "lendloopErrorFlow1"
+    },
+    "active": false
+  }
+]
