@@ -30,10 +30,12 @@ Requirements: Node.js 22 (`>=22.12`, see `.nvmrc`) and npm. A Clerk account (fre
    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_...
    CLERK_SECRET_KEY=sk_test_...
    ```
-4. Tell Convex which Clerk instance to trust. Use your Clerk **Frontend API URL**, which looks like `https://<words>-<nn>.clerk.accounts.dev`:
+4. Give Convex its own variables. Convex functions do not read `.env.local`, so they live in a separate gitignored file, `.env.convex`, which one command loads into the deployment. Use your Clerk **Frontend API URL**, which looks like `https://<words>-<nn>.clerk.accounts.dev`. The signing secret is generated for you:
    ```sh
-   npx convex env set CLERK_FRONTEND_API_URL https://<words>-<nn>.clerk.accounts.dev
+   printf 'CLERK_FRONTEND_API_URL=%s\nN8N_TO_LENDLOOP_SECRET=%s\n' "https://<words>-<nn>.clerk.accounts.dev" "$(openssl rand -hex 32)" > .env.convex
+   npm run setup:convex-env
    ```
+   `.env.convex.example` shows the names. Re-run the second command after editing the file.
 5. Start everything (local Convex backend and Next.js) and open <http://localhost:3000>:
    ```sh
    npm run dev
@@ -100,10 +102,10 @@ Stop with `docker compose down`. Add `-v` to also delete the n8n data volume.
 | `CONVEX_DEPLOYMENT`, `NEXT_PUBLIC_CONVEX_URL`, `NEXT_PUBLIC_CONVEX_SITE_URL` | `.env.local`, written by `npx convex dev` | No |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | `.env.local` | No (public by design) |
 | `CLERK_SECRET_KEY` | `.env.local` | **Yes** |
-| `CLERK_FRONTEND_API_URL` | Convex deployment (`npx convex env set`) | No |
+| `CLERK_FRONTEND_API_URL` | `.env.convex`, loaded into Convex by `npm run setup:convex-env` | No |
 | `N8N_ENCRYPTION_KEY`, `N8N_RUNNERS_AUTH_TOKEN` | `.env` for Docker Compose | **Yes** |
 
-| `N8N_TO_LENDLOOP_SECRET` | Convex deployment (`npx convex env set`) | **Yes** |
+| `N8N_TO_LENDLOOP_SECRET` | `.env.convex`, loaded into Convex by `npm run setup:convex-env` | **Yes** |
 
 Without `N8N_TO_LENDLOOP_SECRET`, every `/automation/*` call answers `401`. The other signing secret and the webhook URL are added in M4.2. The demo walkthrough comes in M6.
 
@@ -111,10 +113,9 @@ Without `N8N_TO_LENDLOOP_SECRET`, every `/automation/*` call answers `401`. The 
 
 The four `/automation/*` endpoints take signed `POST` requests from n8n. To call them by hand:
 
-1. Set a throwaway secret on the local Convex deployment and keep the same value in your shell. Use a random value, never a real one:
+1. The secret was written to `.env.convex` in "Local setup", step 4. Put the same value in your shell so the script can sign with it:
    ```sh
-   export N8N_TO_LENDLOOP_SECRET="$(openssl rand -hex 32)"
-   npx convex env set N8N_TO_LENDLOOP_SECRET "$N8N_TO_LENDLOOP_SECRET"
+   export N8N_TO_LENDLOOP_SECRET="$(grep '^N8N_TO_LENDLOOP_SECRET=' .env.convex | cut -d= -f2)"
    ```
 2. Start `npm run dev`. Use the `.convex.site` URL from `NEXT_PUBLIC_CONVEX_SITE_URL` in `.env.local`:
    ```sh

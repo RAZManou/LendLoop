@@ -81,6 +81,7 @@ Hard rules:
 |---|---|
 | Install | `npm install` (CI: `npm ci`) |
 | Dev (local Convex + Next) | `npm run dev` (runs `convex dev --start 'next dev'`) |
+| Load Convex env vars (from gitignored `.env.convex`) | `npm run setup:convex-env` |
 | Lint | `npm run lint` |
 | Type check | `npm run typecheck` |
 | Unit + Convex tests | `npm test` |

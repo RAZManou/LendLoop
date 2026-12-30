@@ -155,7 +155,7 @@ Step by step:
 1. **The Clerk ↔ Convex link** is configured once, on both sides:
    - **Clerk dashboard:** "Activate Convex integration". Clerk then issues tokens meant for Convex.
    - **Convex (`convex/auth.config.ts`):** "trust tokens issued by `CLERK_FRONTEND_API_URL` with `applicationID: "convex"`."
-   - `CLERK_FRONTEND_API_URL` is set **on the Convex deployment** (`npx convex env set …`), not in `.env.local`: Convex functions run inside Convex and never read the Next.js env file.
+   - `CLERK_FRONTEND_API_URL` is set **on the Convex deployment** (from the gitignored `.env.convex`, through `npm run setup:convex-env`), not in `.env.local`: Convex functions run inside Convex and never read the Next.js env file.
    - It is declared in `convex/convex.config.ts`. That makes it typed (`env.CLERK_FRONTEND_API_URL`) and makes a deploy fail with a clear message if it is missing.
 2. **In the browser**, `app/layout.tsx` wraps everything in `<ClerkProvider>` and then `<ConvexClientProvider>` (`components/ConvexClientProvider.tsx`).
    - That small client component creates the `ConvexReactClient` and renders `<ConvexProviderWithClerk>`, which gets a fresh JWT from Clerk automatically and attaches it to the Convex connection.

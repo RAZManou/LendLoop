@@ -11,7 +11,8 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "setup:convex-env": "convex env set --force --from-file .env.convex"
   },
   "dependencies": {
     "@clerk/nextjs": "7.15.3",

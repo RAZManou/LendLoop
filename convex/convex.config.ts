@@ -7,7 +7,7 @@ const app = defineApp({
   env: {
     CLERK_FRONTEND_API_URL: v.string(),
     // Optional so a fresh clone still deploys. Without it every signed
-    // endpoint answers 401 (fail closed). Set it with `npx convex env set`.
+    // endpoint answers 401 (fail closed). Set it in `.env.convex` and run `npm run setup:convex-env`.
     N8N_TO_LENDLOOP_SECRET: v.optional(v.string()),
   },
 });
