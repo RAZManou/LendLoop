@@ -1,0 +1,100 @@
+"use client";
+
+import { useMutation } from "convex/react";
+import { useState } from "react";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { buttonClass, secondaryButtonClass } from "@/components/ui/styles";
+import { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
+import { lenderActionError, type LenderAction } from "@/lib/loanActions";
+import { useAction } from "@/lib/useAction";
+
+const COPY: Record<LenderAction, { button: string; title: string; body: (borrower: string) => string; confirm: string }> = {
+  approve: {
+    button: "Approve",
+    title: "Approve this request?",
+    body: (borrower) => `${borrower} will be told the tool is theirs for these dates, and nobody else can book them.`,
+    confirm: "Approve",
+  },
+  decline: {
+    button: "Decline",
+    title: "Decline this request?",
+    body: (borrower) => `${borrower} will be told you declined. This cannot be undone.`,
+    confirm: "Decline",
+  },
+  return: {
+    button: "Mark returned",
+    title: "Confirm the tool is back?",
+    body: () => "The loan will be closed and the tool is free again. This cannot be undone.",
+    confirm: "Confirm return",
+  },
+};
+
+// The lender's buttons for one loan. Every action asks first, because none
+// can be undone. Convex re-checks that the caller is the lender.
+export function LoanActions({
+  loanId,
+  status,
+  borrowerName,
+}: {
+  loanId: Id<"loans">;
+  status: "pending" | "approved" | "declined" | "returned";
+  borrowerName: string;
+}) {
+  const approve = useMutation(api.loans.approve);
+  const decline = useMutation(api.loans.decline);
+  const markReturned = useMutation(api.loans.markReturned);
+  const [asking, setAsking] = useState<LenderAction | null>(null);
+  const { run, pending, error } = useAction();
+
+  if (status !== "pending" && status !== "approved") {
+    return null;
+  }
+
+  function confirm() {
+    const action = asking;
+    setAsking(null);
+    if (action === null) {
+      return;
+    }
+    void run(
+      () => (action === "approve" ? approve({ loanId }) : action === "decline" ? decline({ loanId }) : markReturned({ loanId })),
+      (caught) => lenderActionError(action, caught),
+    );
+  }
+
+  const available: LenderAction[] = status === "pending" ? ["approve", "decline"] : ["return"];
+
+  return (
+    <div className="mt-3">
+      <div className="flex flex-wrap gap-2">
+        {available.map((action) => (
+          <button
+            key={action}
+            type="button"
+            disabled={pending}
+            onClick={() => setAsking(action)}
+            className={action === "approve" || action === "return" ? buttonClass : secondaryButtonClass}
+          >
+            {pending ? "Working…" : COPY[action].button}
+          </button>
+        ))}
+      </div>
+      {error && (
+        <p role="alert" className="mt-2 text-sm text-red-700">
+          ✕ {error}
+        </p>
+      )}
+      <ConfirmDialog
+        open={asking !== null}
+        title={asking === null ? "" : COPY[asking].title}
+        confirmLabel={asking === null ? "" : COPY[asking].confirm}
+        danger={asking === "decline"}
+        onConfirm={confirm}
+        onCancel={() => setAsking(null)}
+      >
+        {asking !== null && COPY[asking].body(borrowerName)}
+      </ConfirmDialog>
+    </div>
+  );
+}

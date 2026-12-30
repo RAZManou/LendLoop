@@ -42,3 +42,16 @@ export function formatDate(date: string): string {
     timeZone: "UTC",
   });
 }
+
+// A moment, in UTC so every viewer reads the same clock as the stored dates.
+export function formatTimestamp(ms: number): string {
+  return new Date(ms).toLocaleString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "UTC",
+    timeZoneName: "short",
+  });
+}

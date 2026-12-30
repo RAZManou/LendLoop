@@ -5,8 +5,8 @@
 
 ## Current status
 
-- **Current milestone:** M3 in progress (M3.1 done).
-- **Next step:** run `/mnext`. It will propose **M3.2** (My listings, My requests, Incoming requests, Notifications).
+- **Current milestone:** M3 in progress (M3.1 and M3.2 done).
+- **Next step:** run `/mnext`. It will propose **M3.3** (Admin views, responsive/a11y pass).
 - **Waiting on the owner:** nothing.
 
 ## Work items
@@ -25,7 +25,7 @@ Milestones from `docs/implementation-plan.md` §8, split into PR-sized items.
 | M2.3 | Admin functions (remove listing, all loans, users, trusted lender); loan read queries (`listMine`, `listIncoming`, `get`); fictional seed data | M2.2 | ✅ Done | [PR #7](https://github.com/RAZManou/LendLoop/pull/7) |
 | M2.4 | Thin vertical-slice page (sign in, list a tool, borrow, approve, see the outbox row); Clerk demo users | M2.3 | ✅ Done | [PR #8](https://github.com/RAZManou/LendLoop/pull/8) |
 | M3.1 | UI: landing polish, All tools (filter + availability), tool detail + request form | M2.4 | ✅ Done | [PR #9](https://github.com/RAZManou/LendLoop/pull/9) |
-| M3.2 | UI: My listings, My requests, Incoming requests, Notifications | M3.1 | ⏳ To do | |
+| M3.2 | UI: My listings, My requests, Incoming requests, Notifications | M3.1 | ✅ Done | [PR #10](https://github.com/RAZManou/LendLoop/pull/10) |
 | M3.3 | UI: Admin views; responsive/a11y pass | M3.2 | ⏳ To do | |
 | M4.1 | Signing library + test vectors; signed `/automation/*` HTTP endpoints + contract tests | M1.2, M2.3 | ⏳ To do | |
 | M4.2 | Outbox delivery action, retry/backoff, recovery cron, replay; **Workflow A** export | M4.1 | ⏳ To do | |
@@ -53,6 +53,7 @@ Milestones from `docs/implementation-plan.md` §8, split into PR-sized items.
 | 2026-12-30 | M2.4: added `loans.listEvents` (participants and admins only, no recipient or event ID) so the slice page can show the outbox rows without an admin account |
 | 2026-12-30 | M2.3 split in two: backend (admin functions, loan reads, seed) and the vertical-slice page (new M2.4). Added `admin.listUsers`, which the trusted-lender screen needs to pick a user |
 | 2026-12-30 | M3.1: the request form has dates only. `loans` has no message field and M3.1 makes no backend change |
+| 2026-12-30 | M3.2: added `notifications.listMine` (own rows, newest first, no recipient or loan in the projection). The page stays empty until n8n writes notifications in M4 |
 
 ## Owner setup checklist
 
@@ -60,4 +61,4 @@ Things only the owner can do: accounts, secrets, console clicks.
 
 - [x] **Clerk application** `LendLoop` created, with the Convex integration activated. Keys go in `.env.local`, and the issuer is set with `npx convex env set CLERK_FRONTEND_API_URL …` (see README "Local setup").
 - [x] **Docker** running locally (used by M1.2). Create the Compose `.env` as described in the README.
-- [ ] Create three demo users in the Clerk dev instance (lender, borrower, admin), to test `/slice` (README "Try the vertical slice").
+- [x] Create three demo users in the Clerk dev instance (lender, borrower, admin), to test `/slice` (README "Try the vertical slice").

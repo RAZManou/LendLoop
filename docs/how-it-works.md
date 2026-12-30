@@ -22,6 +22,7 @@ This document explains, in plain language and in detail, **how every piece of Le
    - [8b. Admin functions and demo data](#8b-admin-functions)
    - [8c. The vertical-slice page](#8c-the-vertical-slice-page)
    - [8d. The product screens: All tools, tool detail, request form](#8d-the-product-screens-all-tools-tool-detail-request-form)
+   - [8e. My listings, My requests, Incoming, Notifications](#8e-my-listings-my-requests-incoming-notifications)
 9. [Automation part 1: the outbox](#9-automation-part-1-the-outbox)
 10. [Automation part 2: signing requests (HMAC v1)](#10-automation-part-2-signing-requests-hmac-v1)
 11. [Workflow A: request notifications, step by step](#11-workflow-a-request-notifications-step-by-step)
@@ -392,11 +393,11 @@ Result: **exactly one** approval wins. No locks are needed; serializable transac
 
 ## 8d. The product screens: All tools, tool detail, request form
 
-`🧪 Implemented & tested` for the date rules (M3.1, unit tests). The screens themselves are checked by hand: there are no browser tests until M5.1. My listings, My requests, Incoming and Notifications come in M3.2, and the admin views in M3.3.
+`🧪 Implemented & tested` for the date rules (M3.1, unit tests). The screens themselves are checked by hand: there are no browser tests until M5.1. My listings, My requests, Incoming and Notifications are in §8e, and the admin views come in M3.3.
 
 **The shared pieces**
 
-- **`SiteHeader`** sits in the root layout, so every page has the same header: logo, the "All tools" link (signed-in users only), sign-in or the user menu. It also holds `CurrentUser`, which creates your `users` row right after sign-in (see §4).
+- **`SiteHeader`** sits in the root layout, so every page has the same header: logo, the navigation links (All tools, My listings, My requests, Incoming, Notifications; signed-in users only), sign-in or the user menu. It also holds `CurrentUser`, which creates your `users` row right after sign-in (see §4).
 - **`SignedInGate`** wraps each private screen. A visitor sees a sign-in prompt. A signed-in user sees the content once their `users` row exists, because a private query run before that would throw. It is UX only: the Convex queries refuse a signed-out caller on their own.
 - **`AvailabilityBadge`** shows the state with an icon *and* a word (✓ Available, ⏱ On loan until a date, ⚠ Overdue since a date), never color alone.
 - **`LoadingMessage`, `EmptyMessage`, `ErrorMessage`** give every screen the same three states.
@@ -418,6 +419,34 @@ Result: **exactly one** approval wins. No locks are needed; serializable transac
 - **Errors.** A `CONFLICT` (the dates were taken a moment ago, or you already asked for this tool) becomes a sentence that says what to change. Every other code shows its fixed server message.
 - **No message field.** The request carries only the tool and the dates. The data model has no free-text message on a loan, so none was added.
 - **Your own tool.** The owner sees "You cannot borrow your own tool" instead of the form. Convex would answer `FORBIDDEN` anyway.
+
+---
+
+## 8e. My listings, My requests, Incoming, Notifications
+
+`🧪 Implemented & tested` for the Convex side (`notifications.listMine` has RBAC tests) and the pure helpers (unit tests). The screens are checked by hand: there are no browser tests until M5.1.
+
+**One page per screen**, all wrapped in `SignedInGate`: `/listings`, `/requests`, `/incoming`, `/notifications`. Each shows loading, empty and error states. An error that a page does not catch falls to `app/error.tsx`, which shows the safe server message.
+
+**My listings (`/listings`)**
+
+- A form to list a tool, then a card per tool from `tools.listMine`, archived ones included so the owner keeps the history.
+- **One form for create and edit** (`ToolForm`). It has no owner or status field: `tools.create` takes the owner from the caller. `lib/toolForm.ts` mirrors the server's length bounds (name 2 to 80, description up to 500, after trimming) to give a sentence before the click. `parseToolText` on the server is the real check.
+- **Archive** asks first. If the tool has a pending or approved request, Convex answers `HAS_OPEN_LOANS` and the card shows that message. An archived tool shows "Archived" and has no buttons, because `tools.update` refuses it.
+
+**My requests (`/requests`) and Incoming (`/incoming`)**
+
+- Both use `LoanList`, which calls `loans.listMine` or `loans.listIncoming` and splits the result into three blocks with `groupLoans`: waiting for an answer, approved (lent out), history. Which loans appear is Convex's decision (the caller's own side only). The component never filters by user.
+- **Status by icon and word.** `LoanStatusBadge` shows ⏳ Pending, ✓ Approved, ✕ Declined, ↩ Returned, plus ⚠ Overdue when the server says `isOverdue`.
+- **Lender buttons** (only on Incoming): Approve, Decline, Mark returned. Each opens a confirmation dialog, because none can be undone. The dialog is the native `<dialog>` element, which traps the focus, closes on Esc and gives the focus back to the button, so there is no focus code to get wrong. Cancel comes first so it has the default focus.
+- **Double-submit protection.** `useAction` (`lib/useAction.ts`) flips a `useRef` flag at once, like the request form, and the buttons are disabled while an action runs.
+- **Errors in plain words.** `INVALID_TRANSITION` (someone already handled it) and an approval `CONFLICT` (the dates overlap, the start date passed, or the tool is overdue or removed) get a sentence that says what to do. Anything else shows the fixed server message.
+- The lists are live queries: after you approve, the card moves to "Lent out" by itself, and the borrower's page updates in their own browser.
+
+**Notifications (`/notifications`)**
+
+- `notifications.listMine` returns the caller's rows, newest first (an index on recipient and time, at most 50). The recipient is the caller, never an argument. The projection is only `_id`, kind, message and time: no recipient, loan or idempotency key.
+- Nothing writes notifications yet. n8n will do it through a signed endpoint in M4, so until then the page shows its empty state. The tests insert rows directly to prove each user sees only their own.
 
 ---
 
