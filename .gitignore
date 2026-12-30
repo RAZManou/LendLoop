@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+!.env.convex.example
 
 # Claude Code local settings (shared skills in .claude/skills are committed)
 .claude/settings.local.json

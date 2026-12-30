@@ -1,0 +1,117 @@
+{
+  "note": "Fixture secret, used nowhere else. Generated with node:crypto, independent of convex/lib/signing.ts.",
+  "secret": "test-secret-do-not-use-0000000000",
+  "now": 1798761600,
+  "cases": [
+    {
+      "name": "valid signature",
+      "expected": "ok",
+      "method": "POST",
+      "path": "/automation/workflow-failures",
+      "timestamp": "1798761600",
+      "nonce": "00112233445566778899aabbccddeeff",
+      "body": "{\"version\":1,\"workflowName\":\"Test workflow\",\"executionId\":\"1234\",\"lastNode\":\"Write back\",\"message\":\"HTTP 503\"}",
+      "signature": "v1=480b598ce779c66adfcadb4af0dc4b1c8af443d74c302018176dd32e897a87e5"
+    },
+    {
+      "name": "valid at the edge of the window (300 s old)",
+      "expected": "ok",
+      "method": "POST",
+      "path": "/automation/workflow-failures",
+      "timestamp": "1798761300",
+      "nonce": "00112233445566778899aabbccddeeff",
+      "body": "{\"version\":1,\"workflowName\":\"Test workflow\",\"executionId\":\"1234\",\"lastNode\":\"Write back\",\"message\":\"HTTP 503\"}",
+      "signature": "v1=7202eefe85639e269727dea09805e97bb7eb6f0b936788ec5d9458bca5caebad"
+    },
+    {
+      "name": "body changed by one byte",
+      "expected": "bad_signature",
+      "method": "POST",
+      "path": "/automation/workflow-failures",
+      "timestamp": "1798761600",
+      "nonce": "00112233445566778899aabbccddeeff",
+      "body": "{\"version\":1,\"workflowName\":\"Test workflow\",\"executionId\":\"1234\",\"lastNode\":\"Write back\",\"message\":\"HTTP 504\"}",
+      "signature": "v1=480b598ce779c66adfcadb4af0dc4b1c8af443d74c302018176dd32e897a87e5"
+    },
+    {
+      "name": "path changed",
+      "expected": "bad_signature",
+      "method": "POST",
+      "path": "/automation/reminders",
+      "timestamp": "1798761600",
+      "nonce": "00112233445566778899aabbccddeeff",
+      "body": "{\"version\":1,\"workflowName\":\"Test workflow\",\"executionId\":\"1234\",\"lastNode\":\"Write back\",\"message\":\"HTTP 503\"}",
+      "signature": "v1=480b598ce779c66adfcadb4af0dc4b1c8af443d74c302018176dd32e897a87e5"
+    },
+    {
+      "name": "method changed",
+      "expected": "bad_signature",
+      "method": "PUT",
+      "path": "/automation/workflow-failures",
+      "timestamp": "1798761600",
+      "nonce": "00112233445566778899aabbccddeeff",
+      "body": "{\"version\":1,\"workflowName\":\"Test workflow\",\"executionId\":\"1234\",\"lastNode\":\"Write back\",\"message\":\"HTTP 503\"}",
+      "signature": "v1=480b598ce779c66adfcadb4af0dc4b1c8af443d74c302018176dd32e897a87e5"
+    },
+    {
+      "name": "timestamp 301 s old, correctly signed",
+      "expected": "stale",
+      "method": "POST",
+      "path": "/automation/workflow-failures",
+      "timestamp": "1798761299",
+      "nonce": "00112233445566778899aabbccddeeff",
+      "body": "{\"version\":1,\"workflowName\":\"Test workflow\",\"executionId\":\"1234\",\"lastNode\":\"Write back\",\"message\":\"HTTP 503\"}",
+      "signature": "v1=7d8281427c98065939f926467f8268f31b534a6dffa3a703153415244c891fa6"
+    },
+    {
+      "name": "missing signature header",
+      "expected": "malformed",
+      "method": "POST",
+      "path": "/automation/workflow-failures",
+      "timestamp": "1798761600",
+      "nonce": "00112233445566778899aabbccddeeff",
+      "body": "{\"version\":1,\"workflowName\":\"Test workflow\",\"executionId\":\"1234\",\"lastNode\":\"Write back\",\"message\":\"HTTP 503\"}",
+      "signature": null
+    },
+    {
+      "name": "v0 prefix",
+      "expected": "malformed",
+      "method": "POST",
+      "path": "/automation/workflow-failures",
+      "timestamp": "1798761600",
+      "nonce": "00112233445566778899aabbccddeeff",
+      "body": "{\"version\":1,\"workflowName\":\"Test workflow\",\"executionId\":\"1234\",\"lastNode\":\"Write back\",\"message\":\"HTTP 503\"}",
+      "signature": "v0=480b598ce779c66adfcadb4af0dc4b1c8af443d74c302018176dd32e897a87e5"
+    },
+    {
+      "name": "uppercase hex",
+      "expected": "malformed",
+      "method": "POST",
+      "path": "/automation/workflow-failures",
+      "timestamp": "1798761600",
+      "nonce": "00112233445566778899aabbccddeeff",
+      "body": "{\"version\":1,\"workflowName\":\"Test workflow\",\"executionId\":\"1234\",\"lastNode\":\"Write back\",\"message\":\"HTTP 503\"}",
+      "signature": "v1=480B598CE779C66ADFCADB4AF0DC4B1C8AF443D74C302018176DD32E897A87E5"
+    },
+    {
+      "name": "short nonce",
+      "expected": "malformed",
+      "method": "POST",
+      "path": "/automation/workflow-failures",
+      "timestamp": "1798761600",
+      "nonce": "abcd",
+      "body": "{\"version\":1,\"workflowName\":\"Test workflow\",\"executionId\":\"1234\",\"lastNode\":\"Write back\",\"message\":\"HTTP 503\"}",
+      "signature": "v1=480b598ce779c66adfcadb4af0dc4b1c8af443d74c302018176dd32e897a87e5"
+    },
+    {
+      "name": "signature of another secret",
+      "expected": "bad_signature",
+      "method": "POST",
+      "path": "/automation/workflow-failures",
+      "timestamp": "1798761600",
+      "nonce": "00112233445566778899aabbccddeeff",
+      "body": "{\"version\":1,\"workflowName\":\"Test workflow\",\"executionId\":\"1234\",\"lastNode\":\"Write back\",\"message\":\"HTTP 503\"}",
+      "signature": "v1=596e6040bd25ae376b910ba0e9985ff18a708a12d070f81987a9f5ec67501810"
+    }
+  ]
+}

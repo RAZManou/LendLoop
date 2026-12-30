@@ -155,7 +155,7 @@ Step by step:
 1. **The Clerk ↔ Convex link** is configured once, on both sides:
    - **Clerk dashboard:** "Activate Convex integration". Clerk then issues tokens meant for Convex.
    - **Convex (`convex/auth.config.ts`):** "trust tokens issued by `CLERK_FRONTEND_API_URL` with `applicationID: "convex"`."
-   - `CLERK_FRONTEND_API_URL` is set **on the Convex deployment** (`npx convex env set …`), not in `.env.local`: Convex functions run inside Convex and never read the Next.js env file.
+   - `CLERK_FRONTEND_API_URL` is set **on the Convex deployment** (from the gitignored `.env.convex`, through `npm run setup:convex-env`), not in `.env.local`: Convex functions run inside Convex and never read the Next.js env file.
    - It is declared in `convex/convex.config.ts`. That makes it typed (`env.CLERK_FRONTEND_API_URL`) and makes a deploy fail with a clear message if it is missing.
 2. **In the browser**, `app/layout.tsx` wraps everything in `<ClerkProvider>` and then `<ConvexClientProvider>` (`components/ConvexClientProvider.tsx`).
    - That small client component creates the `ConvexReactClient` and renders `<ConvexProviderWithClerk>`, which gets a fresh JWT from Clerk automatically and attaches it to the Convex connection.
@@ -503,7 +503,7 @@ Result: **exactly one** approval wins. No locks are needed; serializable transac
 
 ## 10. Automation part 2: signing requests (HMAC v1)
 
-`📐 Designed` (built in M4.1). The n8n half is proven by the M1.2 spike, see section 14
+`🧪 Implemented & tested` for the Convex side (M4.1). The Convex → n8n sender comes in M4.2. The n8n half is proven by the M1.2 spike, see section 14
 
 **The problem:**
 
@@ -535,6 +535,25 @@ How it is checked (receiver side), **before** the body is even parsed:
    - A normal `===` compare stops at the first differing character, and the timing difference can leak information.
 4. *(n8n → Convex only)* Has this nonce been seen before? If yes, it is a replay, and the request is rejected. Otherwise the nonce is stored.
 5. Only now: parse the JSON, validate its fields, and do the work.
+
+**Where it lives in the code (M4.1):**
+
+| File | Role |
+|---|---|
+| `convex/lib/signing.ts` | The pure functions: build the canonical string, sign, verify. No clock, no environment variable, so the test vectors can pin everything |
+| `convex/lib/automationBodies.ts` | One parser per endpoint. A body with a missing, extra or over-long field is rejected |
+| `convex/http.ts` | The four routes. A shared `signedPost` helper runs the checks above in order, so no endpoint can forget one |
+| `convex/automation.ts` | The `internal*` functions the routes call. Browsers cannot reach them |
+| `tests/unit/signing.vectors.json` | Vectors made with `node:crypto`, independent of our code. Our Web Crypto code must agree with them |
+
+A few details that are easy to miss:
+
+- **Every failure looks the same.** A wrong secret, a stale timestamp, a missing header and a replayed nonce all give `401 {"error":"unauthorized"}`. A caller learns nothing about which check failed.
+- **The size cap does not trust `Content-Length`.** The body is read in chunks and cut off at 16 KiB, so a sender who lies about the length still cannot make us buffer a huge body.
+- **The path is written in the code, not read from the URL.** Each route signs its own logical path (for example `/automation/reminders`), because a proxy or tunnel may change the URL we see.
+- **No secret configured means no access.** If `N8N_TO_LENDLOOP_SECRET` is unset, every call is a 401 (the server logs a one-line warning with no request data).
+- **A bad signature does not use up the nonce.** The nonce is stored only after the signature is valid, and in the same mutation as the business write.
+- **Old nonces are cleaned up.** A cron deletes expired rows every 30 minutes. They could no longer pass the freshness check, so the cron only keeps the table small.
 
 Why each part exists:
 

@@ -5,8 +5,8 @@
 
 ## Current status
 
-- **Current milestone:** M3 done (M3.1 to M3.3). M4 (automation) is next.
-- **Next step:** run `/mnext`. It will propose **M4.1** (signing library and signed `/automation/*` endpoints).
+- **Current milestone:** M4 in progress. M4.1 (signing library and signed `/automation/*` endpoints) is done.
+- **Next step:** run `/mnext`. It will propose **M4.2** (outbox delivery action, retry, recovery cron, Workflow A).
 - **Waiting on the owner:** nothing.
 
 ## Work items
@@ -27,7 +27,7 @@ Milestones from `docs/implementation-plan.md` §8, split into PR-sized items.
 | M3.1 | UI: landing polish, All tools (filter + availability), tool detail + request form | M2.4 | ✅ Done | [PR #9](https://github.com/RAZManou/LendLoop/pull/9) |
 | M3.2 | UI: My listings, My requests, Incoming requests, Notifications | M3.1 | ✅ Done | [PR #10](https://github.com/RAZManou/LendLoop/pull/10) |
 | M3.3 | UI: Admin views; responsive/a11y pass | M3.2 | ✅ Done | [PR #11](https://github.com/RAZManou/LendLoop/pull/11) |
-| M4.1 | Signing library + test vectors; signed `/automation/*` HTTP endpoints + contract tests | M1.2, M2.3 | ⏳ To do | |
+| M4.1 | Signing library + test vectors; signed `/automation/*` HTTP endpoints + contract tests | M1.2, M2.3 | ✅ Done | [PR #12](https://github.com/RAZManou/LendLoop/pull/12) |
 | M4.2 | Outbox delivery action, retry/backoff, recovery cron, replay; **Workflow A** export | M4.1 | ⏳ To do | |
 | M4.3 | **Workflow B** (daily overdue) + **error workflow**; fault injection; end-to-end verification in a clean n8n | M4.2 | ⏳ To do | |
 | M5.1 | Playwright flows; GitHub Actions CI; secret scan | M3.3, M4.3 | ⏳ To do | |
@@ -55,11 +55,13 @@ Milestones from `docs/implementation-plan.md` §8, split into PR-sized items.
 | 2026-12-30 | M3.1: the request form has dates only. `loans` has no message field and M3.1 makes no backend change |
 | 2026-12-30 | M3.2: added `notifications.listMine` (own rows, newest first, no recipient or loan in the projection). The page stays empty until n8n writes notifications in M4 |
 | 2026-12-30 | M3.3: no backend change. The admin Listings block reuses `tools.listActive`, and the removal dialog counts pending requests from `admin.listLoans`. The a11y pass fixed unannounced form errors and added a skip link |
+| 2026-12-30 | M4.1: `N8N_TO_LENDLOOP_SECRET` is declared `v.optional` in `convex.config.ts`, so a fresh clone still deploys. Unset means every endpoint answers 401 (fail closed). The nonce purge cron was added here (every 30 min), not in M4.2 |
+| 2026-12-30 | M4.1: Convex-side env vars live in a gitignored `.env.convex`, loaded by `npm run setup:convex-env` (`convex env set --force --from-file`). Convex functions cannot read `.env.local`, so this replaces the separate `npx convex env set` commands |
 
 ## Owner setup checklist
 
 Things only the owner can do: accounts, secrets, console clicks.
 
-- [x] **Clerk application** `LendLoop` created, with the Convex integration activated. Keys go in `.env.local`, and the issuer is set with `npx convex env set CLERK_FRONTEND_API_URL …` (see README "Local setup").
+- [x] **Clerk application** `LendLoop` created, with the Convex integration activated. Keys go in `.env.local`, and the issuer goes in `.env.convex`, loaded with `npm run setup:convex-env` (see README "Local setup").
 - [x] **Docker** running locally (used by M1.2). Create the Compose `.env` as described in the README.
 - [x] Create three demo users in the Clerk dev instance (lender, borrower, admin), to test `/slice` (README "Try the vertical slice").
