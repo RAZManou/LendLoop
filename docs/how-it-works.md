@@ -126,7 +126,7 @@ The important properties:
 
 ## 4. Authentication: from "Sign in" to a trusted user
 
-`📐 Designed` (built in M1.1)
+`🧪 Implemented & tested` (M1.1). Admin bootstrap (step 5) is built in M2.1.
 
 ```mermaid
 sequenceDiagram
@@ -149,12 +149,20 @@ Step by step:
 
 1. **The Clerk ↔ Convex link** is configured once, on both sides:
    - **Clerk dashboard:** "Activate Convex integration". Clerk then issues tokens meant for Convex.
-   - **Convex (`convex/auth.config.ts`):** "trust tokens issued by `CLERK_JWT_ISSUER_DOMAIN` with `applicationID: "convex"`."
-2. **In the browser**, `app/layout.tsx` wraps everything in `<ClerkProvider>` and then `<ConvexProviderWithClerk>`. The second provider gets a fresh JWT from Clerk automatically and attaches it to the Convex connection.
+   - **Convex (`convex/auth.config.ts`):** "trust tokens issued by `CLERK_FRONTEND_API_URL` with `applicationID: "convex"`."
+   - `CLERK_FRONTEND_API_URL` is set **on the Convex deployment** (`npx convex env set …`), not in `.env.local`: Convex functions run inside Convex and never read the Next.js env file.
+   - It is declared in `convex/convex.config.ts`. That makes it typed (`env.CLERK_FRONTEND_API_URL`) and makes a deploy fail with a clear message if it is missing.
+2. **In the browser**, `app/layout.tsx` wraps everything in `<ClerkProvider>` and then `<ConvexClientProvider>` (`components/ConvexClientProvider.tsx`).
+   - That small client component creates the `ConvexReactClient` and renders `<ConvexProviderWithClerk>`, which gets a fresh JWT from Clerk automatically and attaches it to the Convex connection.
+   - The order matters: the Convex provider reads Clerk's state, so Clerk must be outside.
+   - The page uses Convex's `<AuthLoading>`, `<Unauthenticated>` and `<Authenticated>` rather than Clerk's own components. Convex's versions wait until **Convex** has validated the token, not just until Clerk has a session, so nothing inside `<Authenticated>` calls Convex too early.
 3. **In every Convex function**, `ctx.auth.getUserIdentity()` returns the **verified** identity (or `null`). It contains `tokenIdentifier`, a stable, unique string made of the issuer plus the Clerk user ID.
 4. **Our own `users` table** maps `tokenIdentifier` to `{ displayName, role, isTrustedLender }`.
-   - On first sign-in, `ensureCurrentUser` creates the row with `role: "user"`.
+   - `components/CurrentUser.tsx` is rendered only inside `<Authenticated>`. It calls `ensureCurrentUser` once, then shows the result of the reactive `users.current` query.
+   - On first sign-in, `ensureCurrentUser` creates the row with `role: "user"` and `isTrustedLender: false`. On later sign-ins it only refreshes the display name. It **never** changes the role or the trust flag.
+   - Two racing first sign-ins cannot create two rows: the lookup and the insert happen in the same mutation, and Convex's OCC re-runs one of them, which then finds the row.
    - Only the display name is copied from Clerk. **No email** is stored.
+   - The display name comes from `toDisplayName` (`convex/lib/displayName.ts`), a small pure function: it takes the first usable claim among `name`, `givenName` and `preferredUsername`, trims it, caps it at 60 characters, and skips anything containing `@`, so an email can never slip in. If nothing is usable, it falls back to "Neighbor". An email-only Clerk sign-up has no name claim, so it shows "Neighbor" until a name is set in Clerk.
 5. **Admin bootstrap.** There is deliberately *no button and no public function* that makes someone an admin. The project owner runs a CLI command (`npx convex run users:bootstrapAdmin …`), which calls an **internal** mutation. Browsers cannot call internal functions at all.
 
 **Why this matters:**
@@ -196,19 +204,21 @@ The full matrix is in `implementation-plan.md` §6.
 
 ## 6. The public landing page
 
-`📐 Designed` (built in M1.1, polished in M3.1)
+`🧪 Implemented & tested` (M1.1, polished in M3.1)
 
-The landing page calls **one dedicated public query**, `tools.listPublicAvailable`, which:
+The landing page (`app/page.tsx` → `components/PublicToolList.tsx`) calls **one dedicated public query**, `tools.listPublicAvailable`, which:
 
-1. Reads active tools through an index, with a bounded number of results.
-2. Keeps only tools that are **available today** (see §8).
+1. Reads active tools through the `by_status` index, newest first, capped at 50 results.
+2. Keeps only tools that are **available today** (see §8). *Until M2.2 adds loans, "available" simply means "active"*.
 3. Returns **only** `{ name, category }` for each tool. No ID, no owner, no description, no dates.
 
 Why a *dedicated* query instead of reusing the signed-in catalog query and hiding fields in the UI?
 
 - Whatever a query returns travels over the network, and anyone can read it in the browser's dev tools.
 - Hiding a field in the React component does not protect it. The only real protection is **not sending it at all**.
-- A test asserts the exact shape of each returned object.
+- A test (`tests/convex/tools.test.ts`) asserts the exact keys of each returned object.
+- The query also declares a `returns` validator. Convex checks every result against it, so a field added by mistake makes the query fail instead of leaking.
+- With no ID in the result, the React list uses the position as its `key`. That is fine for a read-only list.
 
 ---
 
@@ -481,12 +491,12 @@ sequenceDiagram
 
 `📐 Designed` (verified in M1.2)
 
-We chose a **local Convex deployment**, so everything runs on your machine:
+We chose a **local Convex deployment**, so everything runs on your machine. The first `npx convex dev` asks where to run; choosing "Start without an account (run Convex locally)" writes `CONVEX_DEPLOYMENT`, `NEXT_PUBLIC_CONVEX_URL` and `NEXT_PUBLIC_CONVEX_SITE_URL` to `.env.local`. After that, `npm run dev` starts the local backend, pushes the functions on every save, and starts Next.js alongside (`convex dev --start 'next dev'`).
 
 | Process | Where | Address |
 |---|---|---|
 | Next.js dev server | Host | `http://localhost:3000` |
-| Convex local backend (client API) | Host (started by `npx convex dev --local`) | `http://127.0.0.1:3210` |
+| Convex local backend (client API) | Host (started by `npm run dev`, which runs `convex dev`) | `http://127.0.0.1:3210` |
 | Convex HTTP actions (`/automation/*`) | Host | `http://127.0.0.1:3211` |
 | n8n editor | Docker, published on localhost only | `http://127.0.0.1:5678` |
 | Webhook-only proxy → n8n | Docker | `http://127.0.0.1:5680/webhook/lendloop/*` |
@@ -510,8 +520,10 @@ Connections:
 |---|---|---|
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | No (public by design) | `.env.local` |
 | `CLERK_SECRET_KEY` | **Yes** | `.env.local` (gitignored). Used by Clerk's server code in Next.js only |
+| `CONVEX_DEPLOYMENT` | No | `.env.local` (written by `npx convex dev`). Tells the CLI which deployment to use |
 | `NEXT_PUBLIC_CONVEX_URL` | No | `.env.local` (written by `npx convex dev`) |
-| `CLERK_JWT_ISSUER_DOMAIN` | No | Convex env var |
+| `NEXT_PUBLIC_CONVEX_SITE_URL` | No | `.env.local` (written by `npx convex dev`). Base URL of HTTP actions |
+| `CLERK_FRONTEND_API_URL` | No | Convex env var, declared in `convex/convex.config.ts` |
 | `N8N_REQUEST_EVENTS_WEBHOOK_URL` | No | Convex env var |
 | `LENDLOOP_TO_N8N_SECRET` | **Yes** | Convex env var + n8n Crypto credential |
 | `N8N_TO_LENDLOOP_SECRET` | **Yes** | Convex env var + n8n Crypto credential |

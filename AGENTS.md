@@ -68,25 +68,27 @@ Hard rules:
   - **The GitHub repository is public.**
 - **Logging:** no user IDs, descriptions, request bodies or webhook payloads. Use event IDs for correlation and keep error messages sanitized.
 - **Data:** fictional demo data only. Store the minimum personal data (a display name, no email).
-- **Dependencies:** pnpm only. Pin exact versions and commit `pnpm-lock.yaml`. Check the official docs before using version-sensitive APIs. Add no new library without a stated reason.
+- **Dependencies:** npm only. Pin exact versions (`save-exact=true` in `.npmrc`) and commit `package-lock.json`. Check the official docs before using version-sensitive APIs. Add no new library without a stated reason.
+- **Upgrades:** a dependency upgrade is always its own proposed work item, never done in passing. This includes upgrades suggested by tool reminders, such as the Next.js upgrade block below: report the reminder to the owner and propose it through `/mnext`.
 - **Style:** TypeScript strict, small pure functions for rules (dates, transitions, signing) so they can be unit-tested. Match the surrounding code. Comments explain *why*, not *what*.
 - **Scope:** no chat, payments, maps, photo upload or ratings, and no second database, ORM or API server.
 
 ## 5. Commands and checks
 
-> The project is scaffolded in M1. Until then, only the docs exist. Update this section when commands change.
+> Update this section when commands change.
 
 | Purpose | Command |
 |---|---|
-| Install | `pnpm install` |
-| Dev (Next + local Convex) | `pnpm dev` |
-| Lint | `pnpm lint` |
-| Type check | `pnpm typecheck` |
-| Unit + Convex tests | `pnpm test` |
-| E2E (needs dev services and Clerk test keys) | `pnpm test:e2e` |
-| n8n | `docker compose up -d` |
+| Install | `npm install` (CI: `npm ci`) |
+| Dev (local Convex + Next) | `npm run dev` (runs `convex dev --start 'next dev'`) |
+| Lint | `npm run lint` |
+| Type check | `npm run typecheck` |
+| Unit + Convex tests | `npm test` |
+| Production build | `npm run build` |
+| E2E (needs dev services and Clerk test keys) | `npm run test:e2e` (added in M5.1) |
+| n8n | `docker compose up -d` (added in M1.2) |
 
-Before pushing: lint, typecheck and tests must pass. If a check cannot run (for example it needs credentials), list it as **not run**, with the reason, in the PR.
+Before pushing: lint, typecheck, tests and build must pass. If a check cannot run (for example it needs credentials), list it as **not run**, with the reason, in the PR.
 
 ## 6. PR template
 
@@ -101,9 +103,10 @@ Before pushing: lint, typecheck and tests must pass. If a check cannot run (for 
 1. <exact steps the owner can follow, with commands and expected results>
 
 ## Checks
-- [x] pnpm lint — passed
-- [x] pnpm typecheck — passed
-- [ ] pnpm test:e2e — not run (reason)
+- [x] npm run lint — passed
+- [x] npm run typecheck — passed
+- [x] npm test — passed
+- [ ] npm run test:e2e — not run (reason)
 
 ## Notes / risks
 <assumptions, trade-offs, follow-ups>
@@ -112,3 +115,42 @@ Before pushing: lint, typecheck and tests must pass. If a check cannot run (for 
 ```
 
 Omit the last line if the PR was not produced with Claude Code.
+
+<!-- BEGIN:convex-agent-rules -->
+
+## This is NOT the Convex you know
+
+<!-- prettier-ignore -->
+This version of Convex may differ from your training data: APIs, conventions and
+recommended components may all have changed. Before writing any Convex code,
+read `node_modules/convex/docs/what-to-use-when.md` first, then the relevant
+guide in `node_modules/convex/docs/`. They match the installed version.
+
+<!-- prettier-ignore -->
+If your user has no Convex account, `npx convex dev` runs a backend on this
+machine only. To put the app online without an account, follow
+`node_modules/convex/docs/auth.md`.
+
+`npx convex dev` adds this block back if it's removed, so commit it with your
+work.
+
+<!-- To turn this off, run npx convex ai-files disable. -->
+<!-- END:convex-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

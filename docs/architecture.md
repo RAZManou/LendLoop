@@ -68,6 +68,7 @@ convex/
   schema.ts
   auth.config.ts
   convex.config.ts      # typed env declarations
+  test.setup.ts         # module map for convex-test (not deployed: two dots in the name)
   users.ts  tools.ts  loans.ts  admin.ts  notifications.ts
   automation.ts         # outbox delivery action, endpoint handlers' internal mutations
   http.ts               # httpRouter: /automation/*
@@ -221,7 +222,7 @@ toolAvailabilityToday(tool, approvedLoans) =
 
 | Concern | Control |
 |---|---|
-| Authentication | Clerk JWT, verified by Convex (`auth.config.ts`, `applicationID: "convex"`, `CLERK_JWT_ISSUER_DOMAIN`) |
+| Authentication | Clerk JWT, verified by Convex (`auth.config.ts`, `applicationID: "convex"`, `CLERK_FRONTEND_API_URL`) |
 | Role source | The Convex `users.role` field. Bootstrapped through an internal mutation and the CLI. No public self-promotion path |
 | IDOR/BOLA | Every query/mutation taking an `Id` loads the document and checks ownership or participation before returning or changing anything. Projections are explicit, never whole documents |
 | Mass assignment | Strict `v.object` argument validators that contain no protected fields. Patches list their fields explicitly |
