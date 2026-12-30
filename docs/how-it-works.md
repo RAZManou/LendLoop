@@ -623,7 +623,7 @@ sequenceDiagram
 | 5. Decide | Classify answer → Route | `delivered` or `duplicate` is success. `408`, `429`, `5xx` and "no answer" are retried. Anything else is final |
 | 6a. Success | Respond delivered | Answers Convex `200 {"status":…}`, only now |
 | 6b. Retry | Wait before retry → back to Prepare write-back | Waits 2 s, 4 s, then 8 s. Prepare runs again, so the retry gets a **new nonce, timestamp and signature**, and the same `eventId`. This is the loop's whole point: a reused nonce would be rejected as a replay |
-| 6c. Give up | Respond 503 (retries used up) or Respond 422 (rejected) → Stop and Error | Convex is told, then the execution is marked failed, which is what will trigger the error workflow in M4.3 |
+| 6c. Give up | Respond 503 (retries used up) or Respond 422 (rejected) → Stop and Error | Convex is told, then the execution is marked failed, which is what triggers the error workflow (§13) |
 
 Three details that are easy to get wrong:
 
@@ -631,7 +631,7 @@ Three details that are easy to get wrong:
 - **The HTTP node never throws on a status code** ("Never Error" plus "full response"), so the workflow can branch on it. A dropped connection still throws, so that node is set to continue on error, and the *Classify* node reads "no status code" as a network error.
 - **The 40-second Convex timeout** is deliberately longer than this workflow's worst case (4 tries of 5 s plus 14 s of waiting). Otherwise Convex would give up on runs that were about to succeed.
 
-**Loading it:** `node scripts/setup-n8n.mjs` reads the two secrets from `.env.convex`, creates the two Crypto credentials in n8n with fixed IDs (the workflow refers to them by those IDs), imports the workflow, publishes it and restarts n8n. Secrets are never stored in the repository: the exported JSON only holds the credential names and IDs, and a test checks that.
+**Loading it:** `node scripts/setup-n8n.mjs` reads the two secrets from `.env.convex`, creates the two Crypto credentials in n8n with fixed IDs (the workflows refer to them by those IDs), imports Workflow A, Workflow B and the error workflow, publishes all three and restarts n8n. Secrets are never stored in the repository: the exported JSON only holds the credential names and IDs, and a test checks that.
 
 **How it was tested:** the Code nodes are unit-tested from the JSON file itself (`tests/unit/workflowA.test.ts`). The whole workflow is exercised by `node n8n/check-workflow-a.mjs`, which starts a fake Convex on your machine and makes it answer `503`, `429`, `404`, `401` and a dropped connection, while sending tampered, stale, unsigned and oversized requests to n8n. It checks the number of write-backs, that every nonce is different, and that the `eventId` never changes.
 
@@ -671,7 +671,7 @@ The recipient is decided **by Convex** when the event is created, and stored on 
 
 ## 12. Workflow B: daily overdue reminders, step by step
 
-`📐 Designed` (built in M4.3)
+`🧪 Implemented & tested` (M4.3). `🔌 Verified end-to-end`: imported into n8n 3.7.6 and run by `n8n execute` against a fake Convex that fails on purpose (`node n8n/check-workflow-b.mjs`). The Convex side (the two endpoints) was built and tested in M4.1.
 
 ```mermaid
 sequenceDiagram
@@ -679,28 +679,51 @@ sequenceDiagram
     participant CX as Convex
     S->>CX: POST /automation/overdue/list { cursor: null, limit: 50 } (signed)
     CX-->>S: { asOf: "2027-01-15", items: [{ loanRef, toolName, endDate, daysOverdue }], nextCursor }
-    loop for each item (and next pages)
+    Note over S: repeats with nextCursor until it is null
+    loop for each loan, 10 at a time
         S->>CX: POST /automation/reminders { loanRef, message } (signed)
         CX->>CX: ONE mutation: still approved & unreturned & overdue?<br/>key = overdue:<loanId>:2027-01-15 exists?
         CX-->>S: recorded | duplicate | skipped(not_overdue)
     end
 ```
 
+**What the workflow does, node by node** (`n8n/workflows/workflow-b-overdue-reminders.json`):
+
+| Step | Nodes | What happens |
+|---|---|---|
+| 1. Start | Every day at 07:00 UTC, or Run now (manual test) → Config | Two ways in, one path. *Config* holds the Convex URL, like in Workflow A |
+| 2. Fetch a page | Prepare list → HMAC outbound (list) → Fetch overdue → Classify list answer → Route list | Same signing pattern as Workflow A: the body is built as a string, hashed and signed, and sent as-is, with a new nonce on every attempt. A page is `ok` only if it has the right shape. `408`, `429`, `5xx` and network errors are retried (2 s, 4 s, 8 s). Anything else stops the run |
+| 3. Next page? | Collect page → More pages? | Adds the page to a list. While Convex gives a `nextCursor`, it goes back to step 2 with that cursor |
+| 4. One item per loan | Build reminders | The text is composed here: `Reminder: Cordless drill was due back on 2027-01-12. It is 3 days overdue.` No overdue loan means no item, so nothing else runs |
+| 5. Write back, 10 at a time | Loop Over Items → Prepare reminder → HMAC outbound (reminders) → Write reminder → Classify reminder answers → Retry? | Each loan gets its **own** signed request. `recorded`, `duplicate` and `skipped` are all normal. A loan that got a `503` goes through *Wait before retry* and back to *Prepare reminder*, while the others are already done. Anything else (a `400`, for example) is final |
+| 6. Finish | Summarize → Any failed? → Fail: reminders failed | Counts the verdicts. If at least one loan failed, the run ends with one error: `1 of 3 reminders failed` |
+
+Three things worth understanding:
+
+- **One loan failing does not stop the others.** If *Stop and Error* sat next to each failed loan, the first failure would abort the rest of the batch and some borrowers would never be reminded. Instead, failed loans are marked and sent back to the loop, and the run fails **once at the end**. That also means the error workflow fires once per run, not once per loan.
+- **Answer *i* belongs to request *i*.** After the HTTP node, *Classify reminder answers* looks at the loans that were sent and the answers received side by side. The HTTP node answers in the order it was given, so the same position means the same loan. A unit test and the check script (one loan out of three failing) cover this.
+- **Batches of 10 limit the load.** At most 10 requests are in flight, which the check script measures with a slow fake Convex.
+
+**Rules that keep it safe to repeat:**
+
 - **One reminder per loan per UTC day.**
   - The key `overdue:<loanId>:<today>` is computed by Convex.
   - Running the workflow twice the same day, or retrying, returns `duplicate` and creates nothing new.
+  - So the answer to a half-failed run is simply to run it again: the loans that were done answer `duplicate`.
 - **Re-checking right before writing:**
   - The lender might confirm the return *between* the fetch and the write-back.
   - The reminder mutation re-reads the loan. If it is no longer overdue, it answers `skipped`.
   - Because mutations are serializable, there is no in-between moment where both could be true.
-- **Pagination:** the list is bounded (`limit ≤ 100`) and returns a cursor, so a large backlog is processed page by page.
-- **Manual test path:** the workflow also has a Manual Trigger, so you can run it now instead of waiting for 07:00.
+- **Pagination:** the list is bounded (`limit ≤ 100`; the workflow asks for 50) and returns a cursor, so a large backlog is processed page by page.
+- **Manual test path:** the workflow also has a Manual Trigger, so you can run it now instead of waiting for 07:00. A manual run from the editor does not fire the error workflow (see §13).
+
+**How it was tested:** the Code nodes are unit-tested from the JSON files (`tests/unit/workflowB.test.ts`), including that signed bodies pass Convex's own verification and parsers. `node n8n/check-workflow-b.mjs` runs the whole workflow in the real n8n against a fake Convex: no overdue loan, two pages, duplicate and skipped answers, one loan failing twice then recovering, a dropped connection, one loan failing for good, a rejected reminder, an unavailable and a rejected list. The "duplicate run creates nothing" and "returned between fetch and write-back" rules live in Convex, so they are tested there (`tests/convex/automationHttp.test.ts`), not in n8n.
 
 ---
 
 ## 13. When things go wrong: retries, recovery, the error workflow and replay
 
-`🧪 Implemented & tested` for everything except the error workflow (`📐 Designed`, M4.3). There is **no admin button for Replay yet**: `admin.replayEvent` exists and is tested, but only an admin session can call it, and the admin screens do not list failed events. That screen is not part of M4.2.
+`🧪 Implemented & tested` (M4.2 and M4.3), `🔌 Verified end-to-end` against the real n8n 3.7.6. There is **no admin button for Replay yet**, and **no admin screen lists the failure reports**: `admin.replayEvent` exists and is tested, and reports are stored in the `workflowFailures` table, but only an admin session can call the function, and no screen reads them. That screen is a separate work item.
 
 | Failure | What happens |
 |---|---|
@@ -709,13 +732,25 @@ sequenceDiagram
 | The Convex action crashes mid-send | The event stays `sending` until its lease expires. The **recovery cron** (every 5 min) puts it back to `pending` |
 | Convex is down when n8n writes back | n8n retries 3 times (2 s, 4 s, 8 s), then fails and answers 5xx to Convex. Convex then retries the whole event later |
 | n8n gets a 4xx from Convex | It stops immediately (not retryable) and the **error workflow** fires |
-| Any n8n workflow fails in production mode | The **Error Trigger** workflow posts a sanitized summary (workflow name, execution ID, failed node, short message) to `/automation/workflow-failures`. Admins see it |
-| An event ended in `failed` | An admin clicks **Replay**: it goes back to `pending` with attempts reset and the **same `eventId`**, so the write-back stays idempotent |
+| One loan's reminder keeps failing (Workflow B) | Only that loan is retried. The others are written. The run fails once at the end, and the error workflow fires |
+| Any published n8n workflow fails | The **error workflow** posts a sanitized summary (workflow name, execution ID, failed node, short message) to `/automation/workflow-failures`. It is stored in the `workflowFailures` table |
+| An event ended in `failed` | An admin can call `admin.replayEvent`: it goes back to `pending` with attempts reset and the **same `eventId`**, so the write-back stays idempotent |
+
+**The error workflow, step by step** (`n8n/workflows/error-workflow.json`):
+
+1. **Error Trigger** receives n8n's description of the failed execution.
+2. **Sanitize** keeps four short fields and nothing else: workflow name, execution ID, last node and message. It never reads the stack trace or the data of the execution, masks links as `[url]` and cuts every field to the bound Convex checks. An empty field becomes `unknown`.
+3. **Prepare report → HMAC → Send report** sign and send it like any other call, with the same retry rule (a new nonce on each try).
+4. If even that fails, the error workflow stops with its own error, which stays visible in n8n's execution list. There is no third level.
+
+**How it is linked:** Workflows A and B name it in their settings (`errorWorkflow: lendloopErrorFlow1`). The workflow IDs are fixed, so the link survives the import. n8n only runs an error workflow that is **published**, so `scripts/setup-n8n.mjs` publishes it (without that, n8n logs "not active and cannot be executed" and no report is sent).
 
 **Demonstrating failures:**
 
-- n8n's Error Trigger does **not** fire for manual "test" executions.
-- To show failure handling, we use a **dev-only fault-injection switch** in Convex (off by default). It makes the write-back endpoint answer 503 a set number of times, and we trigger the workflow through its real (production) path.
+- n8n's Error Trigger does **not** fire for manual "test" executions in the editor.
+- So the check scripts use production-style runs: Workflow A through its real webhook, Workflow B through `n8n execute`, which counts as a production run.
+- The failures come from a **fake Convex** that the script starts and makes answer `503`, `400`, `401` or drop the connection. Nothing in the real Convex code can be made to fail on demand, so there is no switch to leave on by mistake.
+- One limit: `n8n execute` ends its process when the main run ends, so a pending retry *inside the error workflow* is cut short. That retry is therefore shown with Workflow A, which runs in the long-lived n8n.
 
 ---
 

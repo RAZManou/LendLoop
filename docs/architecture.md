@@ -86,8 +86,11 @@ convex/
     errors.ts           # ConvexError codes + sanitizer
     toolFields.ts       # trim + length bounds for tool text (pure)
 n8n/
-  workflows/workflow-a-request-notifications.json   # M4.2 (overdue-reminders and error-handler come in M4.3)
+  workflows/workflow-a-request-notifications.json   # M4.2
+  workflows/workflow-b-overdue-reminders.json       # M4.3
+  workflows/error-workflow.json                     # M4.3
   check-workflow-a.mjs             # fault-injection check against the real n8n and a fake Convex
+  check-workflow-b.mjs             # same, for Workflow B and the error workflow
   runners/n8n-task-runners.json   # allow `crypto` builtin for the Code node
   proxy/Caddyfile                  # webhook-only reverse proxy
   spike/                           # M1.2 proof: raw body + HMAC + container-to-host path
