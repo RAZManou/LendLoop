@@ -11,6 +11,7 @@
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_displayName from "../lib/displayName.js";
 import type * as lib_errors from "../lib/errors.js";
+import type * as lib_toolFields from "../lib/toolFields.js";
 import type * as lib_validators from "../lib/validators.js";
 import type * as tools from "../tools.js";
 import type * as users from "../users.js";
@@ -25,6 +26,7 @@ declare const fullApi: ApiFromModules<{
   "lib/auth": typeof lib_auth;
   "lib/displayName": typeof lib_displayName;
   "lib/errors": typeof lib_errors;
+  "lib/toolFields": typeof lib_toolFields;
   "lib/validators": typeof lib_validators;
   tools: typeof tools;
   users: typeof users;

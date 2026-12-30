@@ -81,6 +81,7 @@ convex/
     loanRules.ts        # transitions, overlap, overdue, availability (pure)
     signing.ts          # v1 canonical string + HMAC via Web Crypto (pure, default runtime)
     errors.ts           # ConvexError codes + sanitizer
+    toolFields.ts       # trim + length bounds for tool text (pure)
 n8n/
   workflows/request-notification.json · overdue-reminders.json · error-handler.json
   runners/n8n-task-runners.json   # allow `crypto` builtin for the Code node

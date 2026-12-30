@@ -1,8 +1,9 @@
 import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api } from "../../convex/_generated/api";
+import { api, internal } from "../../convex/_generated/api";
 import schema from "../../convex/schema";
 import { modules } from "../../convex/test.setup";
+import { expectCode } from "./helpers";
 
 const ada = { subject: "user_ada", name: "Ada Lovelace", email: "ada@example.test" };
 
@@ -67,5 +68,50 @@ describe("users.current", () => {
       role: "user",
       isTrustedLender: false,
     });
+  });
+});
+
+describe("role and trust are not reachable from the browser", () => {
+  test("ensureCurrentUser rejects role and trust arguments", async () => {
+    const t = convexTest(schema, modules);
+    await expect(
+      t.withIdentity(ada).mutation(api.users.ensureCurrentUser, { role: "admin" } as never),
+    ).rejects.toThrow();
+    await expect(
+      t.withIdentity(ada).mutation(api.users.ensureCurrentUser, { isTrustedLender: true } as never),
+    ).rejects.toThrow();
+  });
+
+  test("bootstrapAdmin is internal: it is not part of the public API", () => {
+    expect("bootstrapAdmin" in api.users).toBe(false);
+  });
+});
+
+describe("users.bootstrapAdmin", () => {
+  test("promotes the matching user and nobody else", async () => {
+    const t = convexTest(schema, modules);
+    await t.withIdentity(ada).mutation(api.users.ensureCurrentUser, {});
+    await t.withIdentity({ subject: "user_bob", name: "Bob" }).mutation(api.users.ensureCurrentUser, {});
+    const adaToken = (await t.withIdentity(ada).run(async (ctx) => (await ctx.auth.getUserIdentity())!)).tokenIdentifier;
+
+    await t.mutation(internal.users.bootstrapAdmin, { tokenIdentifier: adaToken });
+
+    const roles = await t.run(async (ctx) =>
+      (await ctx.db.query("users").collect()).map((u) => [u.displayName, u.role]),
+    );
+    expect(roles.sort()).toEqual([
+      ["Ada Lovelace", "admin"],
+      ["Bob", "user"],
+    ]);
+  });
+
+  test("is idempotent and fails for an unknown user", async () => {
+    const t = convexTest(schema, modules);
+    await t.withIdentity(ada).mutation(api.users.ensureCurrentUser, {});
+    const token = (await t.withIdentity(ada).run(async (ctx) => (await ctx.auth.getUserIdentity())!)).tokenIdentifier;
+
+    await t.mutation(internal.users.bootstrapAdmin, { tokenIdentifier: token });
+    await t.mutation(internal.users.bootstrapAdmin, { tokenIdentifier: token });
+    await expectCode(t.mutation(internal.users.bootstrapAdmin, { tokenIdentifier: "nope" }), "NOT_FOUND");
   });
 });
