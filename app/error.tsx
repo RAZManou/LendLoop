@@ -7,7 +7,7 @@ import { errorMessage } from "@/lib/errorMessage";
 // The safety net for any screen without its own `error.tsx`.
 export default function AppError({ error, reset }: { error: Error; reset: () => void }) {
   return (
-    <main className="mx-auto max-w-4xl px-4 py-10">
+    <main id="main" className="mx-auto max-w-4xl px-4 py-10">
       <ErrorMessage>{errorMessage(error)}</ErrorMessage>
       <div className="mt-4 flex gap-4 text-sm">
         <button type="button" onClick={reset} className="underline">

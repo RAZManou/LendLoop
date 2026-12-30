@@ -23,6 +23,7 @@ This document explains, in plain language and in detail, **how every piece of Le
    - [8c. The vertical-slice page](#8c-the-vertical-slice-page)
    - [8d. The product screens: All tools, tool detail, request form](#8d-the-product-screens-all-tools-tool-detail-request-form)
    - [8e. My listings, My requests, Incoming, Notifications](#8e-my-listings-my-requests-incoming-notifications)
+   - [8f. Admin screens and the accessibility pass](#8f-admin-screens-and-the-accessibility-pass)
 9. [Automation part 1: the outbox](#9-automation-part-1-the-outbox)
 10. [Automation part 2: signing requests (HMAC v1)](#10-automation-part-2-signing-requests-hmac-v1)
 11. [Workflow A: request notifications, step by step](#11-workflow-a-request-notifications-step-by-step)
@@ -393,7 +394,7 @@ Result: **exactly one** approval wins. No locks are needed; serializable transac
 
 ## 8d. The product screens: All tools, tool detail, request form
 
-`🧪 Implemented & tested` for the date rules (M3.1, unit tests). The screens themselves are checked by hand: there are no browser tests until M5.1. My listings, My requests, Incoming and Notifications are in §8e, and the admin views come in M3.3.
+`🧪 Implemented & tested` for the date rules (M3.1, unit tests). The screens themselves are checked by hand: there are no browser tests until M5.1. My listings, My requests, Incoming and Notifications are in §8e, and the admin screens in §8f.
 
 **The shared pieces**
 
@@ -447,6 +448,28 @@ Result: **exactly one** approval wins. No locks are needed; serializable transac
 
 - `notifications.listMine` returns the caller's rows, newest first (an index on recipient and time, at most 50). The recipient is the caller, never an argument. The projection is only `_id`, kind, message and time: no recipient, loan or idempotency key.
 - Nothing writes notifications yet. n8n will do it through a signed endpoint in M4, so until then the page shows its empty state. The tests insert rows directly to prove each user sees only their own.
+
+---
+
+## 8f. Admin screens and the accessibility pass
+
+`🧪 Implemented & tested` for the pure helper (`countPendingByTool`, unit tests) and the `admin.*` functions (RBAC tests since M2.3). The screens are checked by hand: there are no browser tests until M5.1.
+
+**One page, `/admin`**, wrapped in `SignedInGate` and then `AdminGate`. M3.3 changes no backend function: the screens call the `admin.*` functions of §8b.
+
+- **Who sees it.** The header shows an "Admin" link only when `users.current` says the role is `admin`, and `AdminGate` shows a plain "not allowed" message to everyone else. Both are UX. If a non-admin forced the calls, Convex would answer `FORBIDDEN` from `requireAdmin`, which reads the role stored in the database.
+- **All loans** (`admin.listLoans`). A status filter that runs in Convex (an index on status), the same status badges as the other screens, and who borrows from whom. It is read-only: admins cannot approve, decline or return.
+- **Listings.** Uses `tools.listActive` (every signed-in user may read it) and `admin.removeListing`. The confirmation dialog says how many pending requests will be declined. That count comes from the pending admin loans already in the browser (`countPendingByTool`), so no new query was needed. The success message lives in the parent list, because a removed tool leaves the list and its row with it.
+- **Users** (`admin.listUsers`). A button grants or revokes the Trusted Lender badge (`admin.setTrustedLender`). It uses the same double-submit guard as the other screens.
+
+**The accessibility and responsive pass (all M3 screens)**
+
+- **Form errors are announced.** The messages of the request form and the tool form sit in an always-present `aria-live="polite"` region, and the fields point to them with `aria-describedby`. Before, the link was on a disabled button, which keyboard users cannot reach.
+- **Skip link.** The first tab stop is "Skip to main content". It is hidden until focused and jumps to `<main id="main">`.
+- **Buttons that repeat say what they act on.** "Remove listing" and the trust button carry an `aria-label` that starts with the visible text and adds the tool or user name, so a screen reader list of buttons is not twelve identical entries.
+- **Shared loading and empty messages** on the landing page too, so the states look and sound the same everywhere.
+- **Mobile.** Lists are one column and become two from the `sm` breakpoint. The header, nav and form rows wrap. The dialog is at most the screen width minus 2rem.
+- **Already in place:** status told by icon and word, never color alone. The native `<dialog>` traps focus. Every control has a visible focus outline.
 
 ---
 

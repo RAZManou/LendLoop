@@ -65,26 +65,27 @@ export function RequestForm({
   }
 
   const touched = startDate !== "" || endDate !== "";
+  const showProblem = touched && problem !== null;
+  const describedBy = showProblem ? "request-problem" : undefined;
 
   return (
     <form onSubmit={onSubmit} noValidate className="grid max-w-md gap-4">
       <div className="flex flex-wrap gap-4">
         <label className="flex flex-col gap-1 text-sm font-medium">
           From
-          <input type="date" required min={today} value={startDate} onChange={(e) => setStartDate(e.target.value)} className={fieldClass} />
+          <input type="date" required min={today} value={startDate} onChange={(e) => setStartDate(e.target.value)} aria-invalid={showProblem} aria-describedby={describedBy} className={fieldClass} />
         </label>
         <label className="flex flex-col gap-1 text-sm font-medium">
           To (included)
-          <input type="date" required min={startDate || today} value={endDate} onChange={(e) => setEndDate(e.target.value)} className={fieldClass} />
+          <input type="date" required min={startDate || today} value={endDate} onChange={(e) => setEndDate(e.target.value)} aria-invalid={showProblem} aria-describedby={describedBy} className={fieldClass} />
         </label>
       </div>
-      {touched && problem && (
-        <p id="request-problem" className="text-sm text-red-700">
-          {problem}
-        </p>
-      )}
+      {/* Always mounted, so screen readers announce the text when it changes. */}
+      <div aria-live="polite" className="min-h-5 text-sm text-red-700">
+        {showProblem && <p id="request-problem">{problem}</p>}
+      </div>
       <div>
-        <button type="submit" disabled={submitting || problem !== null} aria-describedby={touched && problem ? "request-problem" : undefined} className={buttonClass}>
+        <button type="submit" disabled={submitting || problem !== null} className={buttonClass}>
           {submitting ? "Sending…" : "Send request"}
         </button>
       </div>

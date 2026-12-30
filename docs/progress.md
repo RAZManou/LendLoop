@@ -5,8 +5,8 @@
 
 ## Current status
 
-- **Current milestone:** M3 in progress (M3.1 and M3.2 done).
-- **Next step:** run `/mnext`. It will propose **M3.3** (Admin views, responsive/a11y pass).
+- **Current milestone:** M3 done (M3.1 to M3.3). M4 (automation) is next.
+- **Next step:** run `/mnext`. It will propose **M4.1** (signing library and signed `/automation/*` endpoints).
 - **Waiting on the owner:** nothing.
 
 ## Work items
@@ -26,7 +26,7 @@ Milestones from `docs/implementation-plan.md` §8, split into PR-sized items.
 | M2.4 | Thin vertical-slice page (sign in, list a tool, borrow, approve, see the outbox row); Clerk demo users | M2.3 | ✅ Done | [PR #8](https://github.com/RAZManou/LendLoop/pull/8) |
 | M3.1 | UI: landing polish, All tools (filter + availability), tool detail + request form | M2.4 | ✅ Done | [PR #9](https://github.com/RAZManou/LendLoop/pull/9) |
 | M3.2 | UI: My listings, My requests, Incoming requests, Notifications | M3.1 | ✅ Done | [PR #10](https://github.com/RAZManou/LendLoop/pull/10) |
-| M3.3 | UI: Admin views; responsive/a11y pass | M3.2 | ⏳ To do | |
+| M3.3 | UI: Admin views; responsive/a11y pass | M3.2 | ✅ Done | [PR #11](https://github.com/RAZManou/LendLoop/pull/11) |
 | M4.1 | Signing library + test vectors; signed `/automation/*` HTTP endpoints + contract tests | M1.2, M2.3 | ⏳ To do | |
 | M4.2 | Outbox delivery action, retry/backoff, recovery cron, replay; **Workflow A** export | M4.1 | ⏳ To do | |
 | M4.3 | **Workflow B** (daily overdue) + **error workflow**; fault injection; end-to-end verification in a clean n8n | M4.2 | ⏳ To do | |
@@ -54,6 +54,7 @@ Milestones from `docs/implementation-plan.md` §8, split into PR-sized items.
 | 2026-12-30 | M2.3 split in two: backend (admin functions, loan reads, seed) and the vertical-slice page (new M2.4). Added `admin.listUsers`, which the trusted-lender screen needs to pick a user |
 | 2026-12-30 | M3.1: the request form has dates only. `loans` has no message field and M3.1 makes no backend change |
 | 2026-12-30 | M3.2: added `notifications.listMine` (own rows, newest first, no recipient or loan in the projection). The page stays empty until n8n writes notifications in M4 |
+| 2026-12-30 | M3.3: no backend change. The admin Listings block reuses `tools.listActive`, and the removal dialog counts pending requests from `admin.listLoans`. The a11y pass fixed unannounced form errors and added a skip link |
 
 ## Owner setup checklist
 
