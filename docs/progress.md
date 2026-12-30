@@ -5,9 +5,9 @@
 
 ## Current status
 
-- **Current milestone:** M4 in progress. M4.1 (signed endpoints) and M4.2 (outbox delivery, retry, recovery cron, replay, Workflow A) are done.
-- **Next step:** run `/mnext`. It will propose **M4.3** (Workflow B, error workflow, fault injection, end-to-end in a clean n8n).
-- **Waiting on the owner:** nothing. A replay button for failed events has no screen yet; see the decisions log.
+- **Current milestone:** M4 done (signed endpoints, outbox delivery, Workflow A, Workflow B, error workflow). M5 is next.
+- **Next step:** run `/mnext`. It will propose **M5.1** (Playwright flows, GitHub Actions CI, secret scan). It may also propose a small item for an admin screen that lists failure reports and replays failed events, which no screen offers yet.
+- **Waiting on the owner:** nothing.
 
 ## Work items
 
@@ -29,7 +29,7 @@ Milestones from `docs/implementation-plan.md` §8, split into PR-sized items.
 | M3.3 | UI: Admin views; responsive/a11y pass | M3.2 | ✅ Done | [PR #11](https://github.com/RAZManou/LendLoop/pull/11) |
 | M4.1 | Signing library + test vectors; signed `/automation/*` HTTP endpoints + contract tests | M1.2, M2.3 | ✅ Done | [PR #12](https://github.com/RAZManou/LendLoop/pull/12) |
 | M4.2 | Outbox delivery action, retry/backoff, recovery cron, replay; **Workflow A** export | M4.1 | ✅ Done | [PR #13](https://github.com/RAZManou/LendLoop/pull/13) |
-| M4.3 | **Workflow B** (daily overdue) + **error workflow**; fault injection; end-to-end verification in a clean n8n | M4.2 | ⏳ To do | |
+| M4.3 | **Workflow B** (daily overdue) + **error workflow**; fault injection; end-to-end verification in a clean n8n | M4.2 | ✅ Done | [PR #14](https://github.com/RAZManou/LendLoop/pull/14) |
 | M5.1 | Playwright flows; GitHub Actions CI; secret scan | M3.3, M4.3 | ⏳ To do | |
 | M5.2 | Security review pass; optional per-loan activity timeline (O1) | M5.1 | ⏳ To do | |
 | M6.1 | README (setup, env vars, security, production notes), final verification, demo script, interview Q&A | M5.2 | ⏳ To do | |
@@ -61,6 +61,9 @@ Milestones from `docs/implementation-plan.md` §8, split into PR-sized items.
 | 2026-12-30 | M4.2: `LENDLOOP_TO_N8N_SECRET` and `N8N_REQUEST_EVENTS_WEBHOOK_URL` are `v.optional` in `convex.config.ts`. Unset means `deliverEvent` stops before claiming, so rows stay `pending` and the app works without n8n |
 | 2026-12-30 | M4.2: `scripts/setup-n8n.mjs` loads both secrets (from `.env.convex`) and Workflow A into n8n, with fixed credential IDs. Open point for M4.3: `admin.replayEvent` has no UI, because no admin screen lists failed events. Propose it with the error-workflow admin view |
 
+| 2026-12-31 | M4.3: no Convex failure switch (`LENDLOOP_FAULT_INJECTION`). The checks use a fake Convex that fails on demand, and Workflow B is started with `n8n execute` (a production-style run, so the Error Trigger fires). Plan, contract and how-it-works updated |
+| 2026-12-31 | M4.3: a loan that fails in Workflow B does not stop the others. The run fails once at the end, so the error workflow fires once per run. The error workflow must be published, and `setup-n8n.mjs` does it. Open point: no screen lists `workflowFailures` or offers replay. Propose it as its own item |
+
 ## Owner setup checklist
 
 Things only the owner can do: accounts, secrets, console clicks.
@@ -68,4 +71,4 @@ Things only the owner can do: accounts, secrets, console clicks.
 - [x] **Clerk application** `LendLoop` created, with the Convex integration activated. Keys go in `.env.local`, and the issuer goes in `.env.convex`, loaded with `npm run setup:convex-env` (see README "Local setup").
 - [x] **Docker** running locally (used by M1.2). Create the Compose `.env` as described in the README.
 - [x] Create three demo users in the Clerk dev instance (lender, borrower, admin), to test `/slice` (README "Try the vertical slice").
-- [ ] Connect n8n (M4.2): add `LENDLOOP_TO_N8N_SECRET` and `N8N_REQUEST_EVENTS_WEBHOOK_URL` to `.env.convex`, run `npm run setup:convex-env`, then `node scripts/setup-n8n.mjs` (README "Automation stack", steps 3–4).
+- [ ] Connect n8n (M4.2, and M4.3 for Workflow B and the error workflow): add `LENDLOOP_TO_N8N_SECRET` and `N8N_REQUEST_EVENTS_WEBHOOK_URL` to `.env.convex`, run `npm run setup:convex-env`, then `node scripts/setup-n8n.mjs` (README "Automation stack", steps 3–4). Re-run the script after merging M4.3 so n8n gets the new workflows.
