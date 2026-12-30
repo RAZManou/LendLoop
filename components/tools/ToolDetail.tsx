@@ -9,16 +9,8 @@ import { LoadingMessage } from "@/components/ui/StateMessage";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { addDays, LOAN_MAX_ADVANCE_DAYS } from "@/convex/lib/loanRules";
-import { CATEGORY_LABELS } from "@/lib/categories";
+import { CATEGORY_LABELS, CONDITION_LABELS } from "@/lib/categories";
 import { browserToday, formatDate } from "@/lib/loanForm";
-
-const CONDITION_LABELS = {
-  new: "New",
-  like_new: "Like new",
-  good: "Good",
-  fair: "Fair",
-  worn: "Worn",
-} as const;
 
 // A missing or archived tool makes `tools.get` throw NOT_FOUND. The
 // `error.tsx` next to the page catches it and shows the message.

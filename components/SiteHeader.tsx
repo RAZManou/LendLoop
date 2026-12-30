@@ -7,8 +7,13 @@ import { usePathname } from "next/navigation";
 import { CurrentUser } from "@/components/CurrentUser";
 import { buttonClass } from "@/components/ui/styles";
 
-// Later screens add their links here.
-const NAV = [{ href: "/tools", label: "All tools" }] as const;
+const NAV = [
+  { href: "/tools", label: "All tools" },
+  { href: "/listings", label: "My listings" },
+  { href: "/requests", label: "My requests" },
+  { href: "/incoming", label: "Incoming" },
+  { href: "/notifications", label: "Notifications" },
+] as const;
 
 export function SiteHeader() {
   const pathname = usePathname();
@@ -22,7 +27,7 @@ export function SiteHeader() {
           {/* Convex's auth components wait until Convex has validated the token,
               not just until Clerk has a session. */}
           <Authenticated>
-            <nav aria-label="Main" className="flex gap-4 text-sm">
+            <nav aria-label="Main" className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
               {NAV.map((item) => {
                 const current = pathname === item.href || pathname.startsWith(`${item.href}/`);
                 return (
