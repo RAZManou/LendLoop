@@ -3,10 +3,15 @@ import type { Doc } from "./_generated/dataModel";
 import { mutation, query, type QueryCtx } from "./_generated/server";
 import { requireToolOwner, requireUser } from "./lib/auth";
 import { appError } from "./lib/errors";
+import { approvedLoansForTool } from "./lib/loanData";
+import { isValidDate, overlaps, toolAvailabilityToday, todayUtc } from "./lib/loanRules";
 import { parseToolText } from "./lib/toolFields";
-import { toolCategory, toolCondition, toolStatus } from "./lib/validators";
+import { toolAvailability, toolCategory, toolCondition, toolStatus } from "./lib/validators";
 
 const PUBLIC_LIST_LIMIT = 50;
+// Availability is derived per tool, so we scan a bounded window of active
+// tools and keep the first PUBLIC_LIST_LIMIT that are free today.
+const PUBLIC_SCAN_LIMIT = 200;
 const LIST_LIMIT = 100;
 
 // The shape signed-in users see. It carries the owner's display name and
@@ -21,10 +26,15 @@ const toolView = v.object({
   ownerName: v.string(),
   ownerIsTrustedLender: v.boolean(),
   isOwner: v.boolean(),
+  availability: toolAvailability,
 });
 
+// Queries cannot re-run when the day changes, so a live result may show
+// yesterday's availability until the data changes or the page reloads. That is
+// acceptable for display: every booking rule is re-checked in the mutations.
 async function toToolView(ctx: QueryCtx, tool: Doc<"tools">, viewerId: Doc<"users">["_id"]) {
   const owner = await ctx.db.get("users", tool.ownerId);
+  const approved = await approvedLoansForTool(ctx, tool._id);
   return {
     _id: tool._id,
     name: tool.name,
@@ -35,6 +45,7 @@ async function toToolView(ctx: QueryCtx, tool: Doc<"tools">, viewerId: Doc<"user
     ownerName: owner?.displayName ?? "Neighbor",
     ownerIsTrustedLender: owner?.isTrustedLender ?? false,
     isOwner: tool.ownerId === viewerId,
+    availability: toolAvailabilityToday(approved, todayUtc(Date.now())),
   };
 }
 
@@ -45,13 +56,23 @@ export const listPublicAvailable = query({
   args: {},
   returns: v.array(v.object({ name: v.string(), category: toolCategory })),
   handler: async (ctx) => {
-    // "Available" means active for now. Loan-based availability comes in M2.2.
     const tools = await ctx.db
       .query("tools")
       .withIndex("by_status", (q) => q.eq("status", "active"))
       .order("desc")
-      .take(PUBLIC_LIST_LIMIT);
-    return tools.map((tool) => ({ name: tool.name, category: tool.category }));
+      .take(PUBLIC_SCAN_LIMIT);
+    const today = todayUtc(Date.now());
+    const available: { name: string; category: Doc<"tools">["category"] }[] = [];
+    for (const tool of tools) {
+      if (available.length >= PUBLIC_LIST_LIMIT) {
+        break;
+      }
+      const approved = await approvedLoansForTool(ctx, tool._id);
+      if (toolAvailabilityToday(approved, today).state === "available") {
+        available.push({ name: tool.name, category: tool.category });
+      }
+    }
+    return available;
   },
 });
 
@@ -106,6 +127,34 @@ export const get = query({
       throw appError("NOT_FOUND");
     }
     return await toToolView(ctx, tool, viewer._id);
+  },
+});
+
+// For the request form: is this date range free, and which ranges are taken?
+// Ranges carry no borrower identity. An archived tool is NOT_FOUND to
+// everyone but its owner, as in `get`.
+export const checkAvailability = query({
+  args: { toolId: v.id("tools"), startDate: v.string(), endDate: v.string() },
+  returns: v.object({
+    available: v.boolean(),
+    blockedRanges: v.array(v.object({ startDate: v.string(), endDate: v.string() })),
+  }),
+  handler: async (ctx, args) => {
+    const viewer = await requireUser(ctx);
+    const tool = await ctx.db.get("tools", args.toolId);
+    if (tool === null || (tool.status === "archived" && tool.ownerId !== viewer._id)) {
+      throw appError("NOT_FOUND");
+    }
+    // Only the shape is checked here. The booking window rules belong to
+    // `loans.request`, and a past range is simply reported as free or taken.
+    if (!isValidDate(args.startDate) || !isValidDate(args.endDate) || args.endDate < args.startDate) {
+      throw appError("INVALID_INPUT");
+    }
+    const approved = await approvedLoansForTool(ctx, tool._id);
+    return {
+      available: !approved.some((loan) => overlaps(loan, args)),
+      blockedRanges: approved.map((loan) => ({ startDate: loan.startDate, endDate: loan.endDate })),
+    };
   },
 });
 

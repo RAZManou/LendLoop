@@ -288,6 +288,7 @@ describe("tools.listActive", () => {
     expect(tools).toHaveLength(1);
     expect(Object.keys(tools[0]!).sort()).toEqual([
       "_id",
+      "availability",
       "category",
       "condition",
       "description",

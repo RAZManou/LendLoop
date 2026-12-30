@@ -60,3 +60,20 @@ export async function requireToolOwner(
   }
   return { user, tool };
 }
+
+// Only the lender stored on the loan may decide it. Admins get no exception,
+// as with tools: moderation goes through `admin.*` functions.
+export async function requireLender(
+  ctx: QueryCtx,
+  loanId: Id<"loans">,
+): Promise<{ user: Doc<"users">; loan: Doc<"loans"> }> {
+  const user = await requireUser(ctx);
+  const loan = await ctx.db.get("loans", loanId);
+  if (loan === null) {
+    throw appError("NOT_FOUND");
+  }
+  if (loan.lenderId !== user._id) {
+    throw appError("FORBIDDEN");
+  }
+  return { user, loan };
+}

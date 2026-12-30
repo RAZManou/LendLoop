@@ -5,8 +5,8 @@
 
 ## Current status
 
-- **Current milestone:** M2 in progress (M2.1 done)
-- **Next step:** run `/mnext`. It will propose **M2.2** (loan state machine, date rules, availability, concurrent-approval tests, outbox rows).
+- **Current milestone:** M2 in progress (M2.1 and M2.2 done)
+- **Next step:** run `/mnext`. It will propose **M2.3** (admin functions, fictional seed data, thin vertical-slice page).
 - **Waiting on the owner:** nothing.
 
 ## Work items
@@ -21,7 +21,7 @@ Milestones from `docs/implementation-plan.md` §8, split into PR-sized items.
 | M1.1 | Scaffold Next.js 16 + TS strict + Tailwind + ESLint + Vitest; local Convex; Clerk ↔ Convex integration; `users` sync; public landing with `tools.listPublicAvailable` (name/category projection) | CH-1 | ✅ Done | [PR #3](https://github.com/RAZManou/LendLoop/pull/3) |
 | M1.2 | n8n Docker Compose (n8n + runners 3.7.6, webhook-only proxy); **integration spike**: raw-body bytes, Crypto-node HMAC vs Convex Web Crypto, container ↔ host network path | CH-1 | ✅ Done | [PR #4](https://github.com/RAZManou/LendLoop/pull/4) |
 | M2.1 | Full schema + validators + auth helpers; admin bootstrap; tools CRUD/archive; RBAC tests | M1.1 | ✅ Done | [PR #5](https://github.com/RAZManou/LendLoop/pull/5) |
-| M2.2 | Loan state machine, date rules, availability derivation, overlap/overdue guards, concurrent-approval tests, outbox rows | M2.1 | ⏳ To do | |
+| M2.2 | Loan state machine, date rules, availability derivation, overlap/overdue guards, concurrent-approval tests, outbox rows | M2.1 | ✅ Done | [PR #6](https://github.com/RAZManou/LendLoop/pull/6) |
 | M2.3 | Admin functions (remove listing, all loans, trusted lender); fictional seed data; thin vertical-slice page | M2.2 | ⏳ To do | |
 | M3.1 | UI: landing polish, All tools (filter + availability), tool detail + request form | M2.3 | ⏳ To do | |
 | M3.2 | UI: My listings, My requests, Incoming requests, Notifications | M3.1 | ⏳ To do | |
@@ -48,6 +48,7 @@ Milestones from `docs/implementation-plan.md` §8, split into PR-sized items.
 | 2026-12-30 | ESLint 9.39.5 (not 10) and Vitest 5.1.2, checked in M1.1 |
 | 2026-12-30 | Owner OK to pull `caddy:2.11.9-alpine` (webhook-only proxy) |
 | 2026-12-30 | M1.2 spike result: Raw Body gives exact bytes and the Crypto-node HMAC matches Web Crypto, so no fallback is needed. The Convex local backend listens on `0.0.0.0`, so containers reach it through `host.docker.internal` |
+| 2026-12-30 | M2.2: `by_borrower` replaced by `by_borrower_status` (the 10-pending limit becomes an exact bounded read). New error codes `INVALID_TRANSITION` and `LIMIT_REACHED` |
 
 ## Owner setup checklist
 

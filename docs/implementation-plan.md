@@ -98,7 +98,7 @@ Full field lists, validators and indexes are in [`architecture.md` §3](./archit
 |---|---|---|
 | `users` | Links a Clerk `tokenIdentifier` to a display name, `role` (`user`/`admin`) and `isTrustedLender` | `by_tokenIdentifier` |
 | `tools` | Listings (soft-archived, never hard-deleted) | `by_owner`, `by_status`, `by_status_category` |
-| `loans` | Borrow requests and loans, with UTC date-only `startDate`/`endDate` | `by_tool_status`, `by_borrower`, `by_lender_status`, `by_status_endDate` |
+| `loans` | Borrow requests and loans, with UTC date-only `startDate`/`endDate` | `by_tool_status`, `by_borrower_status`, `by_lender_status`, `by_status_endDate` |
 | `automationEvents` | Transactional outbox for Workflow A | `by_eventId`, `by_state_nextAttemptAt`, `by_loan` |
 | `notifications` | Durable mock notifications (Workflow A and B) | `by_idempotencyKey`, `by_recipient`, `by_loan` |
 | `reminders` | Overdue reminders (`overdue:<loanId>:<YYYY-MM-DD>`) | `by_idempotencyKey`, `by_loan` |
