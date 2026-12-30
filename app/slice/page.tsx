@@ -1,10 +1,7 @@
 "use client";
 
-import { SignInButton, UserButton } from "@clerk/nextjs";
-import { Authenticated, AuthLoading, Unauthenticated, useQuery } from "convex/react";
-import Link from "next/link";
+import { Authenticated, Unauthenticated, useQuery } from "convex/react";
 import type { ReactNode } from "react";
-import { CurrentUser } from "@/components/CurrentUser";
 import { CreateToolForm } from "@/components/slice/CreateToolForm";
 import { IncomingRequests, MyRequests } from "@/components/slice/LoanList";
 import { ToolsToBorrow } from "@/components/slice/ToolsToBorrow";
@@ -16,30 +13,6 @@ import { api } from "@/convex/_generated/api";
 export default function SlicePage() {
   return (
     <>
-      <header className="border-b border-stone-200 bg-white">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-4 px-4 py-3">
-          <Link href="/" className="text-lg font-semibold">
-            LendLoop
-          </Link>
-          <AuthLoading>
-            <span className="text-sm text-stone-500">Loading…</span>
-          </AuthLoading>
-          <Unauthenticated>
-            <SignInButton mode="modal">
-              <button type="button" className="rounded-md bg-stone-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-stone-700">
-                Sign in
-              </button>
-            </SignInButton>
-          </Unauthenticated>
-          <Authenticated>
-            <div className="flex items-center gap-3">
-              <CurrentUser />
-              <UserButton />
-            </div>
-          </Authenticated>
-        </div>
-      </header>
-
       <main className="mx-auto max-w-4xl px-4 py-10">
         <h1 className="text-3xl font-bold">Vertical slice</h1>
         <p className="mt-2 max-w-prose text-stone-600">
