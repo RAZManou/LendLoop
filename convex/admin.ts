@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import { mutation, query } from "./_generated/server";
 import { requireAdmin } from "./lib/auth";
 import { appError } from "./lib/errors";
@@ -121,5 +122,37 @@ export const removeListing = mutation({
       await insertOutboxEvent(ctx, "loan.declined", loan, loan.borrowerId, now);
     }
     return { declined: pending.length };
+  },
+});
+
+// Puts a `failed` outbox event back in the queue, for example after n8n was
+// fixed. The `eventId` stays the same, so the write-back is still idempotent
+// and a notification can never be created twice. The ID is an argument
+// because the admin acts on an event that belongs to someone else.
+export const replayEvent = mutation({
+  args: { eventId: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    const event = await ctx.db
+      .query("automationEvents")
+      .withIndex("by_eventId", (q) => q.eq("eventId", args.eventId))
+      .unique();
+    if (event === null) {
+      throw appError("NOT_FOUND");
+    }
+    if (event.state !== "failed") {
+      throw appError("CONFLICT");
+    }
+    const now = Date.now();
+    await ctx.db.patch("automationEvents", event._id, {
+      state: "pending",
+      attempts: 0,
+      nextAttemptAt: now,
+      lastError: undefined,
+      updatedAt: now,
+    });
+    await ctx.scheduler.runAfter(0, internal.outbox.deliverEvent, { eventId: event.eventId });
+    return null;
   },
 });
