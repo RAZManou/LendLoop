@@ -19,6 +19,7 @@ This document explains, in plain language and in detail, **how every piece of Le
 6. [The public landing page](#6-the-public-landing-page)
 7. [Tools and listings](#7-tools-and-listings)
 8. [Loans: dates, states, availability and conflicts](#8-loans-dates-states-availability-and-conflicts)
+   - [8b. Admin functions and demo data](#8b-admin-functions)
 9. [Automation part 1: the outbox](#9-automation-part-1-the-outbox)
 10. [Automation part 2: signing requests (HMAC v1)](#10-automation-part-2-signing-requests-hmac-v1)
 11. [Workflow A: request notifications, step by step](#11-workflow-a-request-notifications-step-by-step)
@@ -192,7 +193,7 @@ const loan = await requireLender(ctx, loanId);      // NOT_FOUND, or FORBIDDEN u
 ```
 
 - A valid token alone is not enough. `requireUser` also needs a `users` row, because the role lives on that row. A test covers "valid identity, no row".
-- `requireToolOwner` gives **admins no exception**. Editing someone else's listing is not moderation. Admins get dedicated `admin.*` functions instead (M2.3).
+- `requireToolOwner` gives **admins no exception**. Editing someone else's listing is not moderation. Admins get dedicated `admin.*` functions instead (see section 8b).
 - Errors are `ConvexError`s with a code from a fixed list (`convex/lib/errors.ts`): `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `INVALID_INPUT`, `CONFLICT`, `INVALID_TRANSITION`, `LIMIT_REACHED`, `HAS_OPEN_LOANS`. The messages are fixed text, so an error never echoes what the caller sent. Tests assert the code, not just "it failed".
 
 Example: what happens when someone calls `loans.approve({ loanId })`:
@@ -235,7 +236,7 @@ Why a *dedicated* query instead of reusing the signed-in catalog query and hidin
 
 ## 7. Tools and listings
 
-`🧪 Implemented & tested` (M2.1, except the admin path, built in M2.3)
+`🧪 Implemented & tested` (M2.1, plus the admin path in M2.3)
 
 - **Create:**
   - `tools.create({ name, category, condition, description })`. The owner is the caller, always.
@@ -248,9 +249,10 @@ Why a *dedicated* query instead of reusing the signed-in catalog query and hidin
   - All three return an explicit projection: the owner's display name and trust flag, and an `isOwner` boolean. The owner's ID is never sent.
 - **Remove = archive (soft delete).** Rows are never physically deleted, so loan history always points at a real tool.
   - **The owner** may archive only if the tool has **no pending or approved loans**. Otherwise they get `HAS_OPEN_LOANS`. Archiving twice is harmless.
-  - **An admin** may archive any tool (built in M2.3):
+  - **An admin** may archive any tool with `admin.removeListing` (M2.3):
     - Its **pending** requests are auto-declined (`reason: listing_removed`), and the borrowers are notified.
     - Its **approved** loans are kept, so the lender can still confirm the return. History is preserved.
+    - The tool is archived **first**, so nobody can file a new request while the pending ones are being declined. Running it again is harmless: it archives nothing twice and declines whatever is still pending.
 - **Trusted Lender:** a boolean on the owner's `users` row, set only by admins. Authenticated views show a badge next to the owner's name.
 
 ---
@@ -325,6 +327,42 @@ Result: **exactly one** approval wins. No locks are needed; serializable transac
 - **Seeing availability:** every tool view carries `availability` (`available`, `on_loan` or `overdue`, with the due date or the next booking). `tools.checkAvailability(toolId, start, end)` tells the request form whether a range is free and lists the taken ranges, without any borrower identity.
 - **Stale display:** a query cannot re-run when midnight passes, so a screen left open may show yesterday's availability until the data changes or the page reloads. Display only: every rule is re-checked inside the mutations.
 - **Test limitation:** `convex-test` does not run mutations truly in parallel, so the `Promise.all` race test proves the logic (the second approval sees the first), not Convex's own conflict retry. Convex documents that guarantee.
+
+### Reading loans (`convex/lib/loanView.ts`)
+
+| Function | Who | What it returns |
+|---|---|---|
+| `loans.listMine` | Any signed-in user | Loans where the caller is the **borrower** ("My requests") |
+| `loans.listIncoming` | Any signed-in user | Loans where the caller is the **lender** ("Incoming requests") |
+| `loans.get` | The borrower, the lender, or an admin | One loan. Anyone else gets `FORBIDDEN`, so a guessed ID reveals nothing |
+
+- **Same projection everywhere.** Each loan carries the tool name, both display names, the dates, the status, `isOverdue`, and `isBorrower` / `isLender` flags for the viewer. It never carries a user ID or token.
+- **Each status is read separately** (up to 50 each, then merged newest first, 100 max). A long history of returned loans therefore cannot push open requests out of the list.
+- **Overdue is derived**, as for tools: `isOverdue` is computed from the end date and the server's UTC "today".
+
+---
+
+## 8b. Admin functions
+
+`🧪 Implemented & tested` (M2.3). All of them are in `convex/admin.ts`, and each starts with `requireAdmin`, which reads the role stored in Convex.
+
+| Function | What it does |
+|---|---|
+| `admin.listLoans` | Every loan, newest first (optionally one status). Same projection as above |
+| `admin.listUsers` | Display name, role and trust flag per user, plus the ID the admin needs to pick someone. No token identifier |
+| `admin.setTrustedLender` | Grants or revokes the badge, recording `trustedAt` when granted. Doing it twice is harmless |
+| `admin.removeListing` | Archives any tool, declines its pending requests (`listing_removed`) with a `loan.declined` outbox event for each borrower, and keeps approved loans |
+
+- **Admins have no implicit power over loans.** An admin who is not the lender still cannot approve, decline or return. A test covers it.
+- **Nobody can promote themselves.** The role is set only by the CLI (`users:bootstrapAdmin`), and the trust flag only by `admin.setTrustedLender`. A test shows an ordinary user failing to set their own badge.
+
+### Demo data (`convex/seed.ts`)
+
+`npx convex run seed:run` fills a local deployment with three fictional neighbors, seven tools and five loans (one current, one overdue, one pending, one returned, one declined). The loan dates are offsets from today, so there is always an overdue and a current loan whichever day you run it.
+
+- **Safe to run twice.** Users are matched by a `seed|…` identifier (it cannot collide with a real Clerk identity, so seeded people can never sign in), tools by owner and name. Loans are only created with a newly created tool, so a second run changes nothing.
+- **It writes no outbox rows**, on purpose: seeded history must not trigger notifications.
+- **It is an internal function**, so no browser can call it.
 
 ---
 
