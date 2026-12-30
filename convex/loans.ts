@@ -1,0 +1,141 @@
+import { v } from "convex/values";
+import { mutation } from "./_generated/server";
+import { requireLender, requireUser } from "./lib/auth";
+import { appError } from "./lib/errors";
+import { approvedLoansForTool } from "./lib/loanData";
+import {
+  areLoanDatesValid,
+  canTransition,
+  isOverdue,
+  MAX_PENDING_PER_BORROWER,
+  overlaps,
+  todayUtc,
+} from "./lib/loanRules";
+import { insertOutboxEvent } from "./lib/outbox";
+
+// The borrower is the caller and the lender is the tool's owner. Neither is
+// an argument, so a client cannot request in someone else's name or pick who
+// approves. "Today" is the server's UTC date, never a client value.
+export const request = mutation({
+  args: { toolId: v.id("tools"), startDate: v.string(), endDate: v.string() },
+  returns: v.id("loans"),
+  handler: async (ctx, args) => {
+    const borrower = await requireUser(ctx);
+    const tool = await ctx.db.get("tools", args.toolId);
+    // Archived tools answer like missing ones, as in `tools.get`.
+    if (tool === null || tool.status !== "active") {
+      throw appError("NOT_FOUND");
+    }
+    if (tool.ownerId === borrower._id) {
+      throw appError("FORBIDDEN");
+    }
+    const now = Date.now();
+    if (!areLoanDatesValid(args, todayUtc(now))) {
+      throw appError("INVALID_INPUT");
+    }
+
+    // Capped at 10 per borrower, so reading 10 rows is exact, not a sample.
+    const pending = await ctx.db
+      .query("loans")
+      .withIndex("by_borrower_status", (q) => q.eq("borrowerId", borrower._id).eq("status", "pending"))
+      .take(MAX_PENDING_PER_BORROWER);
+    if (pending.some((loan) => loan.toolId === tool._id)) {
+      throw appError("CONFLICT");
+    }
+    if (pending.length >= MAX_PENDING_PER_BORROWER) {
+      throw appError("LIMIT_REACHED");
+    }
+
+    const approved = await approvedLoansForTool(ctx, tool._id);
+    if (approved.some((loan) => overlaps(loan, args))) {
+      throw appError("CONFLICT");
+    }
+
+    const loanId = await ctx.db.insert("loans", {
+      toolId: tool._id,
+      borrowerId: borrower._id,
+      lenderId: tool.ownerId,
+      startDate: args.startDate,
+      endDate: args.endDate,
+      status: "pending",
+      createdAt: now,
+      updatedAt: now,
+    });
+    const loan = (await ctx.db.get("loans", loanId))!;
+    await insertOutboxEvent(ctx, "loan.requested", loan, tool.ownerId, now);
+    return loanId;
+  },
+});
+
+export const approve = mutation({
+  args: { loanId: v.id("loans") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const { loan } = await requireLender(ctx, args.loanId);
+    if (!canTransition(loan.status, "approved")) {
+      throw appError("INVALID_TRANSITION");
+    }
+    const tool = await ctx.db.get("tools", loan.toolId);
+    if (tool === null || tool.status !== "active") {
+      throw appError("CONFLICT");
+    }
+    const now = Date.now();
+    const today = todayUtc(now);
+    // A request whose start date has passed is stale: the lender declines it.
+    if (loan.startDate < today) {
+      throw appError("CONFLICT");
+    }
+
+    // This read is what serializes racing approvals: if another approval
+    // commits first, Convex re-runs this mutation and the overlap shows up.
+    const approved = await approvedLoansForTool(ctx, tool._id);
+    // Someone still holds the tool past its due date, so we cannot promise it.
+    if (approved.some((other) => isOverdue(other, today))) {
+      throw appError("CONFLICT");
+    }
+    if (approved.some((other) => overlaps(other, loan))) {
+      throw appError("CONFLICT");
+    }
+
+    await ctx.db.patch("loans", loan._id, { status: "approved", decidedAt: now, updatedAt: now });
+    await insertOutboxEvent(ctx, "loan.approved", loan, loan.borrowerId, now);
+    return null;
+  },
+});
+
+export const decline = mutation({
+  args: { loanId: v.id("loans") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const { loan } = await requireLender(ctx, args.loanId);
+    if (!canTransition(loan.status, "declined")) {
+      throw appError("INVALID_TRANSITION");
+    }
+    const now = Date.now();
+    await ctx.db.patch("loans", loan._id, {
+      status: "declined",
+      declineReason: "lender",
+      decidedAt: now,
+      updatedAt: now,
+    });
+    await insertOutboxEvent(ctx, "loan.declined", loan, loan.borrowerId, now);
+    return null;
+  },
+});
+
+// The lender confirms the physical return. There is no tool-status check:
+// an open loan on an archived tool can always be closed.
+export const markReturned = mutation({
+  args: { loanId: v.id("loans") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const { loan } = await requireLender(ctx, args.loanId);
+    if (!canTransition(loan.status, "returned")) {
+      throw appError("INVALID_TRANSITION");
+    }
+    const now = Date.now();
+    await ctx.db.patch("loans", loan._id, { status: "returned", returnedAt: now, updatedAt: now });
+    await insertOutboxEvent(ctx, "loan.returned", loan, loan.borrowerId, now);
+    return null;
+  },
+});

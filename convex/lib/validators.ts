@@ -29,6 +29,12 @@ export const loanStatus = v.union(
   v.literal("returned"),
 );
 
+export const toolAvailability = v.object({
+  state: v.union(v.literal("available"), v.literal("on_loan"), v.literal("overdue")),
+  until: v.optional(v.string()),
+  nextBookingStart: v.optional(v.string()),
+});
+
 export const declineReason = v.union(v.literal("lender"), v.literal("listing_removed"));
 
 export const automationEventType = v.union(

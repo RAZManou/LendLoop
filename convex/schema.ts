@@ -57,7 +57,8 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_tool_status", ["toolId", "status", "startDate"])
-    .index("by_borrower", ["borrowerId"])
+    // Also serves "My requests" (borrowerId prefix) and the open-request limit.
+    .index("by_borrower_status", ["borrowerId", "status"])
     .index("by_lender_status", ["lenderId", "status"])
     .index("by_status_endDate", ["status", "endDate"]),
 
