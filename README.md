@@ -39,6 +39,30 @@ Requirements: Node.js 22 (`>=22.12`, see `.nvmrc`) and npm. A Clerk account (fre
    npm run dev
    ```
 
+### Automation stack (n8n)
+
+Requires Docker with the Compose plugin. n8n 3.7.6, its Code-node runner and a webhook-only proxy run from `docker-compose.yml`.
+
+1. Create the Compose `.env` with two random secrets. It is gitignored, and `.env.example` shows the names:
+   ```sh
+   printf 'N8N_ENCRYPTION_KEY=%s\nN8N_RUNNERS_AUTH_TOKEN=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env
+   ```
+2. Start it, and open the editor at <http://127.0.0.1:5678> (n8n asks you to create a local owner account on first visit, any fictional name and email work):
+   ```sh
+   docker compose up -d
+   ```
+3. Optional, to check the integration (raw body bytes, HMAC, container → host path). Start `npm run dev` first if you also want the Convex part to be live:
+   ```sh
+   node n8n/spike/run-spike.mjs
+   ```
+
+| Address | What | Exposed to |
+|---|---|---|
+| `127.0.0.1:5678` | n8n editor | This machine only |
+| `127.0.0.1:5680` | Proxy: forwards only `POST /webhook/lendloop/*`, everything else is 404 | This machine only |
+
+Stop with `docker compose down`. Add `-v` to also delete the n8n data volume.
+
 ### Commands
 
 | Purpose | Command |
@@ -57,5 +81,6 @@ Requirements: Node.js 22 (`>=22.12`, see `.nvmrc`) and npm. A Clerk account (fre
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | `.env.local` | No (public by design) |
 | `CLERK_SECRET_KEY` | `.env.local` | **Yes** |
 | `CLERK_FRONTEND_API_URL` | Convex deployment (`npx convex env set`) | No |
+| `N8N_ENCRYPTION_KEY`, `N8N_RUNNERS_AUTH_TOKEN` | `.env` for Docker Compose | **Yes** |
 
-The automation variables (n8n) are added in M1.2 and M4. The demo walkthrough comes in M6.
+The signing secrets and the webhook URL are added in M4. The demo walkthrough comes in M6.
