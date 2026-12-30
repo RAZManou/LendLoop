@@ -5,3 +5,12 @@
 
 # Claude Code local settings (shared skills in .claude/skills are committed)
 .claude/settings.local.json
+
+# Dependencies and build output
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+
+# Local Convex backend data
+.convex/
