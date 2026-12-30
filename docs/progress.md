@@ -5,8 +5,8 @@
 
 ## Current status
 
-- **Current milestone:** M1 complete, M2 next
-- **Next step:** run `/mnext`. It will propose **M2.1** (full schema, auth helpers, admin bootstrap, tools CRUD, RBAC tests).
+- **Current milestone:** M2 in progress (M2.1 done)
+- **Next step:** run `/mnext`. It will propose **M2.2** (loan state machine, date rules, availability, concurrent-approval tests, outbox rows).
 - **Waiting on the owner:** nothing.
 
 ## Work items
@@ -20,7 +20,7 @@ Milestones from `docs/implementation-plan.md` §8, split into PR-sized items.
 | CH-2 | Workflow: each PR marks its item done in its last commit (no reconciliation commit) | CH-1 | ✅ Done | [PR #2](https://github.com/RAZManou/LendLoop/pull/2) |
 | M1.1 | Scaffold Next.js 16 + TS strict + Tailwind + ESLint + Vitest; local Convex; Clerk ↔ Convex integration; `users` sync; public landing with `tools.listPublicAvailable` (name/category projection) | CH-1 | ✅ Done | [PR #3](https://github.com/RAZManou/LendLoop/pull/3) |
 | M1.2 | n8n Docker Compose (n8n + runners 3.7.6, webhook-only proxy); **integration spike**: raw-body bytes, Crypto-node HMAC vs Convex Web Crypto, container ↔ host network path | CH-1 | ✅ Done | [PR #4](https://github.com/RAZManou/LendLoop/pull/4) |
-| M2.1 | Full schema + validators + auth helpers; admin bootstrap; tools CRUD/archive; RBAC tests | M1.1 | ⏳ To do | |
+| M2.1 | Full schema + validators + auth helpers; admin bootstrap; tools CRUD/archive; RBAC tests | M1.1 | ✅ Done | [PR #5](https://github.com/RAZManou/LendLoop/pull/5) |
 | M2.2 | Loan state machine, date rules, availability derivation, overlap/overdue guards, concurrent-approval tests, outbox rows | M2.1 | ⏳ To do | |
 | M2.3 | Admin functions (remove listing, all loans, trusted lender); fictional seed data; thin vertical-slice page | M2.2 | ⏳ To do | |
 | M3.1 | UI: landing polish, All tools (filter + availability), tool detail + request form | M2.3 | ⏳ To do | |
