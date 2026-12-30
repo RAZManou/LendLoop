@@ -1,0 +1,60 @@
+# Local automation stack: n8n (editor + workflows), its Code-node sandbox, and a
+# proxy that exposes only the webhook path Convex is allowed to call.
+# Images are pinned to exact versions on purpose (see docs/implementation-plan.md §2).
+services:
+  n8n:
+    image: n8nio/n8n:3.7.6
+    restart: unless-stopped
+    ports:
+      # Editor: reachable from this machine only, never from the network.
+      - "127.0.0.1:5678:5678"
+    environment:
+      TZ: UTC
+      GENERIC_TIMEZONE: UTC
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?set it in .env, see .env.example}
+      # The editor lives on 5678. Webhook URLs shown in it point at the proxy (5680),
+      # the only path Convex may call.
+      N8N_EDITOR_BASE_URL: http://127.0.0.1:5678
+      N8N_WEBHOOK_URL: http://127.0.0.1:5680/
+      # Code nodes run in the separate `runners` container, not inside n8n.
+      N8N_RUNNERS_MODE: external
+      N8N_RUNNERS_BROKER_LISTEN_ADDRESS: 0.0.0.0
+      N8N_RUNNERS_AUTH_TOKEN: ${N8N_RUNNERS_AUTH_TOKEN:?set it in .env, see .env.example}
+      # No telemetry or update checks from a demo instance.
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+    extra_hosts:
+      # Lets workflows reach the Convex backend that runs on the host.
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - n8n_data:/home/node/.n8n
+
+  runners:
+    image: n8nio/runners:3.7.6
+    restart: unless-stopped
+    depends_on:
+      - n8n
+    # Only the JavaScript runner is started. The Python runner is not needed.
+    command: ["javascript"]
+    environment:
+      TZ: UTC
+      GENERIC_TIMEZONE: UTC
+      N8N_RUNNERS_TASK_BROKER_URI: http://n8n:5679
+      N8N_RUNNERS_AUTH_TOKEN: ${N8N_RUNNERS_AUTH_TOKEN:?set it in .env, see .env.example}
+    volumes:
+      # Allows the `crypto` built-in in Code nodes (for timingSafeEqual), nothing else.
+      - ./n8n/runners/n8n-task-runners.json:/etc/n8n-task-runners.json:ro
+
+  proxy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    depends_on:
+      - n8n
+    ports:
+      - "127.0.0.1:5680:5680"
+    volumes:
+      - ./n8n/proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+
+volumes:
+  n8n_data:

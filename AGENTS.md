@@ -86,7 +86,8 @@ Hard rules:
 | Unit + Convex tests | `npm test` |
 | Production build | `npm run build` |
 | E2E (needs dev services and Clerk test keys) | `npm run test:e2e` (added in M5.1) |
-| n8n | `docker compose up -d` (added in M1.2) |
+| n8n | `docker compose up -d` (needs a `.env`, see `.env.example`) |
+| n8n integration spike | `node n8n/spike/run-spike.mjs` (stack must be up) |
 
 Before pushing: lint, typecheck, tests and build must pass. If a check cannot run (for example it needs credentials), list it as **not run**, with the reason, in the PR.
 

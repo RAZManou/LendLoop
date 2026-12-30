@@ -1,0 +1,19 @@
+# Webhook-only reverse proxy: Convex (or a tunnel) talks to this port, never to
+# the n8n editor. Anything that is not a POST to /webhook/lendloop/* gets a 404.
+{
+	admin off
+	auto_https off
+}
+
+:5680 {
+	@lendloop {
+		method POST
+		path /webhook/lendloop/*
+	}
+	handle @lendloop {
+		reverse_proxy n8n:5678
+	}
+	handle {
+		respond "not found" 404
+	}
+}

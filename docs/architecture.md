@@ -85,6 +85,7 @@ n8n/
   workflows/request-notification.json · overdue-reminders.json · error-handler.json
   runners/n8n-task-runners.json   # allow `crypto` builtin for the Code node
   proxy/Caddyfile                  # webhook-only reverse proxy
+  spike/                           # M1.2 proof: raw body + HMAC + container-to-host path
 tests/
   unit/                 # dates, signing vectors, loanRules
   convex/               # convex-test: RBAC, state machine, outbox, endpoints
@@ -237,14 +238,14 @@ toolAvailabilityToday(tool, approvedLoans) =
 
 ---
 
-## 6. Local runtime topology (planned)
+## 6. Local runtime topology
 
 **Chosen (owner decision, 2026-12-30): a local Convex deployment.**
 
 - `npx convex dev --local` runs the backend on the host.
 - n8n, in Docker, reaches Convex HTTP actions through `host.docker.internal` (`extra_hosts: host-gateway` on Linux).
 - Convex reaches n8n at `http://127.0.0.1:5680/webhook/lendloop/...`, the webhook-only proxy. The editor at `127.0.0.1:5678` is never part of the webhook path.
-- No tunnel is needed. M4 verifies this network path.
+- No tunnel is needed. The M1.2 spike verified this network path: the Convex backend listens on `0.0.0.0`, so containers reach it.
 
 **Alternative (documented only):** a cloud Convex dev deployment.
 

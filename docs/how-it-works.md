@@ -326,7 +326,7 @@ Result: **exactly one** approval wins. No locks are needed; serializable transac
 
 ## 10. Automation part 2: signing requests (HMAC v1)
 
-`📐 Designed` (built in M4.1, spike in M1.2)
+`📐 Designed` (built in M4.1). The n8n half is proven by the M1.2 spike, see section 14
 
 **The problem:**
 
@@ -489,7 +489,7 @@ sequenceDiagram
 
 ## 14. Local setup: what runs where and how they reach each other
 
-`📐 Designed` (verified in M1.2)
+`🔌 Verified end-to-end` (M1.2: the Compose stack and the spike run on a real Docker host)
 
 We chose a **local Convex deployment**, so everything runs on your machine. The first `npx convex dev` asks where to run; choosing "Start without an account (run Convex locally)" writes `CONVEX_DEPLOYMENT`, `NEXT_PUBLIC_CONVEX_URL` and `NEXT_PUBLIC_CONVEX_SITE_URL` to `.env.local`. After that, `npm run dev` starts the local backend, pushes the functions on every save, and starts Next.js alongside (`convex dev --start 'next dev'`).
 
@@ -498,17 +498,39 @@ We chose a **local Convex deployment**, so everything runs on your machine. The 
 | Next.js dev server | Host | `http://localhost:3000` |
 | Convex local backend (client API) | Host (started by `npm run dev`, which runs `convex dev`) | `http://127.0.0.1:3210` |
 | Convex HTTP actions (`/automation/*`) | Host | `http://127.0.0.1:3211` |
-| n8n editor | Docker, published on localhost only | `http://127.0.0.1:5678` |
-| Webhook-only proxy → n8n | Docker | `http://127.0.0.1:5680/webhook/lendloop/*` |
-| n8n task runners (Code-node sandbox) | Docker | internal only |
+| n8n editor | Docker (`n8n`), published on localhost only | `http://127.0.0.1:5678` |
+| Webhook-only proxy → n8n | Docker (`proxy`, Caddy) | `http://127.0.0.1:5680/webhook/lendloop/*` |
+| n8n task runners (Code-node sandbox) | Docker (`runners`) | internal only |
+
+Start and stop the automation stack with `docker compose up -d` and `docker compose down`. Workflows and credentials are kept in the `n8n_data` volume, so they survive a restart.
 
 Connections:
 
 - **Browser → Convex:** WebSocket to `127.0.0.1:3210`.
 - **Convex → n8n:** the Convex backend runs on the host and calls `http://127.0.0.1:5680/webhook/lendloop/request-events`, the proxy that forwards **only** webhook paths. The n8n editor is never on the webhook path.
-- **n8n → Convex:** from inside Docker, "localhost" means the container itself, so n8n needs a route to the host.
-  - The plan is `host.docker.internal` (`extra_hosts: host-gateway`).
-  - ⚠️ On Linux this only works if the Convex local backend listens on an address that the Docker bridge can reach. **M1.2 verifies this.** If it does not, the fallback is a small forwarding sidecar, or host networking for n8n. The result will be recorded here.
+- **n8n → Convex:** from inside Docker, "localhost" means the container itself, so n8n reaches the host through `host.docker.internal`. Compose maps that name to the host with `extra_hosts: host-gateway`.
+  - **Verified:** the Convex local backend listens on `0.0.0.0` (ports 3210 and 3211), so the container reaches it. A request from the n8n container to `http://host.docker.internal:3211/` got Convex's own 404 answer.
+  - **The trap:** a server bound only to `127.0.0.1` on the host is **not** reachable from a container. So if you ever replace the Convex backend by something else, check that it listens on `0.0.0.0`. The spike script tests both bindings.
+  - No forwarding sidecar and no host networking are needed.
+
+### What the M1.2 spike proved
+
+The spike lives in `n8n/spike/`. It imports a throwaway workflow (Webhook with **Raw Body** → Crypto hash → Code → Crypto HMAC → Code with `timingSafeEqual`) and sends fixed requests through the proxy. Run it with `node n8n/spike/run-spike.mjs` while the stack is up. Results:
+
+| Question | Answer |
+|---|---|
+| Does Raw Body give the exact bytes that were sent? | **Yes.** They are in the item's `binary.data.data` (base64). Checked on compact JSON, CRLF and trailing newline, duplicate keys, composed and decomposed `é`, emoji, number forms such as `1.0` and `1e3`, an empty object and a 16 KiB body |
+| Does the Crypto node's SHA-256 of the raw body match `crypto.subtle`? | **Yes**, for every case above |
+| Does the Crypto-node HMAC (secret from a Crypto credential) match the Web Crypto HMAC? | **Yes.** So the fallback in the plan's risk table is not needed |
+| Is the compare constant-time? | **Yes.** The Code node can `require('crypto')` for `timingSafeEqual`, because `n8n/runners/n8n-task-runners.json` allows only that built-in |
+| Are bad signatures rejected? | **Yes.** A body changed by one byte, a wrong secret, a missing header and uppercase hex all give `match: false` |
+| What happens to a body that is not valid JSON? | n8n answers **422** before the workflow runs, so it never reaches the signature check. Nothing is processed, so this is harmless |
+| Does the proxy hide everything else? | **Yes.** `GET` on the webhook path, `/`, and `/rest/*` all return 404 |
+
+Two details to remember when writing the real workflows:
+
+- The request **path is not in the Webhook node's output**, so the workflow holds it as a constant when it builds the canonical string. It is fixed per workflow anyway.
+- A Code node cannot read the secret: it lives in the Crypto credential, and `$env` stays blocked. Only the Crypto node can use it.
 
 ---
 
