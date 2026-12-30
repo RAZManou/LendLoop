@@ -1,6 +1,6 @@
 # LendLoop — Automation Contracts (v1)
 
-> Status: draft for M0. Implemented and contract-tested in M4. Any change to the wire format means a version bump (`v2=`).
+> Status: the n8n → Convex half (signing library, the four endpoints, nonce purge) is implemented and contract-tested (M4.1). The Convex → n8n half (sender, retry, recovery) is M4.2. Any change to the wire format means a version bump (`v2=`).
 
 ## 1. Signing protocol v1
 
@@ -66,7 +66,9 @@ The fixtures live in `tests/unit/signing.vectors.json`. Every vector uses a secr
 - Uppercase hex
 - Replayed nonce
 
-The **same vectors** are checked against the Convex implementation in unit tests and against the n8n Code-node snippet in a Node test.
+The vectors are generated with `node:crypto`, independently of the Convex code. The same file is checked against the Convex implementation in `tests/unit/signing.test.ts` and, from M4.2, against the n8n Code-node snippet in a Node test.
+
+The fixtures hold more cases than listed above: a signature at exactly 300 s old (accepted), a changed method, a short nonce, and a signature made with another secret.
 
 ---
 
@@ -171,6 +173,18 @@ The handler runs **one mutation**, which:
 5. Otherwise inserts the reminder and the notification (recipient = borrower) atomically and returns `200 {"status":"recorded"}`.
 
 Convex mutations are serializable, so a concurrent `confirmReturn` either commits first (giving `skipped`) or after (the reminder is recorded for a loan that was overdue at that moment). Neither order corrupts state.
+
+### 3.x Behaviour shared by all four endpoints (as implemented)
+
+- Only `POST` is routed. Any other method gets Convex's own `404`.
+- The route path is fixed in the code and is the path that gets signed.
+- `413 {"error":"payload_too_large"}`: the body is over 16 KiB. This is checked first, and the body is read in chunks, so the cap holds even when `Content-Length` is missing or false.
+- `401 {"error":"unauthorized"}`: every authentication failure, **including** a replayed nonce and a missing `N8N_TO_LENDLOOP_SECRET` (fail closed).
+- `400 {"error":"invalid_request"}`: signed, but the body is not valid UTF-8 JSON, has an unknown or missing field, or breaks a length bound (`message` ≤ 500, names ≤ 120, IDs ≤ 128).
+- The nonce expires `timestamp + 600 s` after the request. A cron (`purge expired service nonces`, every 30 min) deletes expired rows, 100 per run.
+- `/automation/overdue/list` has no business write, so it records its nonce in its own mutation. A cursor Convex did not issue gives `400`.
+- `/automation/reminders` answers `skipped` (not an error) for an unknown or malformed `loanRef`, so a bad reference cannot be told apart from a loan that is no longer overdue.
+- `/automation/notifications` answers `404 {"error":"unknown_event"}` and keeps no nonce for an event that does not exist.
 
 ### 3.4 `POST /automation/workflow-failures`: error workflow report
 

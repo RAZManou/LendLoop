@@ -189,7 +189,7 @@ Indexes: `by_idempotencyKey`, `by_loan`.
 
 ### `serviceNonces`
 
-`nonce`, `expiresAt`. Index `by_nonce`, `by_expiresAt`. A cron deletes expired rows.
+`nonce`, `expiresAt`. Index `by_nonce`, `by_expiresAt`. A cron (`purge expired service nonces`, every 30 min, 100 rows per run) deletes expired rows.
 
 ### `workflowFailures`
 

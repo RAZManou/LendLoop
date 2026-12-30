@@ -103,4 +103,23 @@ Stop with `docker compose down`. Add `-v` to also delete the n8n data volume.
 | `CLERK_FRONTEND_API_URL` | Convex deployment (`npx convex env set`) | No |
 | `N8N_ENCRYPTION_KEY`, `N8N_RUNNERS_AUTH_TOKEN` | `.env` for Docker Compose | **Yes** |
 
-The signing secrets and the webhook URL are added in M4. The demo walkthrough comes in M6.
+| `N8N_TO_LENDLOOP_SECRET` | Convex deployment (`npx convex env set`) | **Yes** |
+
+Without `N8N_TO_LENDLOOP_SECRET`, every `/automation/*` call answers `401`. The other signing secret and the webhook URL are added in M4.2. The demo walkthrough comes in M6.
+
+### Try the signed endpoints (M4.1)
+
+The four `/automation/*` endpoints take signed `POST` requests from n8n. To call them by hand:
+
+1. Set a throwaway secret on the local Convex deployment and keep the same value in your shell. Use a random value, never a real one:
+   ```sh
+   export N8N_TO_LENDLOOP_SECRET="$(openssl rand -hex 32)"
+   npx convex env set N8N_TO_LENDLOOP_SECRET "$N8N_TO_LENDLOOP_SECRET"
+   ```
+2. Start `npm run dev`. Use the `.convex.site` URL from `NEXT_PUBLIC_CONVEX_SITE_URL` in `.env.local`:
+   ```sh
+   export CONVEX_SITE_URL=<NEXT_PUBLIC_CONVEX_SITE_URL>
+   node scripts/signed-call.mjs /automation/overdue/list '{"version":1,"cursor":null,"limit":10}'
+   ```
+   Expect `200` and `{"asOf":"…","items":[…],"nextCursor":null}`.
+3. Add `--tamper`, `--stale` or `--replay` as a last argument. Expect `401 {"error":"unauthorized"}` (for `--replay`, `200` first and `401` second).
