@@ -16,7 +16,7 @@ Milestones from `docs/implementation-plan.md` §8, split into PR-sized items.
 | ID | Item | Depends on | Status | PR / commit |
 |---|---|---|---|---|
 | M0 | Implementation plan, architecture, automation contracts | — | ✅ Done | `22ee9a9` (pushed to `main` directly, before the PR workflow existed) |
-| CH-1 | Agent workflow: `AGENTS.md`, `CLAUDE.md`, `/mnext` skill, progress file, `how-it-works.md` | M0 | 🔍 In review | branch `chore/agent-workflow` |
+| CH-1 | Agent workflow: `AGENTS.md`, `CLAUDE.md`, `/mnext` skill, progress file, `how-it-works.md` | M0 | 🔍 In review | [PR #1](https://github.com/RAZManou/LendLoop/pull/1) |
 | M1.1 | Scaffold Next.js 16 + TS strict + Tailwind + ESLint + Vitest; local Convex; Clerk ↔ Convex integration; `users` sync; public landing with `tools.listPublicAvailable` (name/category projection) | CH-1 | ⏳ To do | |
 | M1.2 | n8n Docker Compose (n8n + runners 3.7.6, webhook-only proxy); **integration spike**: raw-body bytes, Crypto-node HMAC vs Convex Web Crypto, container ↔ host network path | CH-1 | ⏳ To do | |
 | M2.1 | Full schema + validators + auth helpers; admin bootstrap; tools CRUD/archive; RBAC tests | M1.1 | ⏳ To do | |
