@@ -5,8 +5,8 @@
 
 ## Current status
 
-- **Current milestone:** M2 in progress (M2.1, M2.2 and M2.3 done)
-- **Next step:** run `/mnext`. It will propose **M2.4** (thin vertical-slice page, and the Clerk demo users).
+- **Current milestone:** M2 done (M2.1 to M2.4). M3 is next.
+- **Next step:** run `/mnext`. It will propose **M3.1** (landing polish, All tools, tool detail and request form).
 - **Waiting on the owner:** nothing.
 
 ## Work items
@@ -23,7 +23,7 @@ Milestones from `docs/implementation-plan.md` §8, split into PR-sized items.
 | M2.1 | Full schema + validators + auth helpers; admin bootstrap; tools CRUD/archive; RBAC tests | M1.1 | ✅ Done | [PR #5](https://github.com/RAZManou/LendLoop/pull/5) |
 | M2.2 | Loan state machine, date rules, availability derivation, overlap/overdue guards, concurrent-approval tests, outbox rows | M2.1 | ✅ Done | [PR #6](https://github.com/RAZManou/LendLoop/pull/6) |
 | M2.3 | Admin functions (remove listing, all loans, users, trusted lender); loan read queries (`listMine`, `listIncoming`, `get`); fictional seed data | M2.2 | ✅ Done | [PR #7](https://github.com/RAZManou/LendLoop/pull/7) |
-| M2.4 | Thin vertical-slice page (sign in, list a tool, borrow, approve, see the outbox row); Clerk demo users | M2.3 | ⏳ To do | |
+| M2.4 | Thin vertical-slice page (sign in, list a tool, borrow, approve, see the outbox row); Clerk demo users | M2.3 | ✅ Done | [PR #8](https://github.com/RAZManou/LendLoop/pull/8) |
 | M3.1 | UI: landing polish, All tools (filter + availability), tool detail + request form | M2.4 | ⏳ To do | |
 | M3.2 | UI: My listings, My requests, Incoming requests, Notifications | M3.1 | ⏳ To do | |
 | M3.3 | UI: Admin views; responsive/a11y pass | M3.2 | ⏳ To do | |
@@ -50,6 +50,7 @@ Milestones from `docs/implementation-plan.md` §8, split into PR-sized items.
 | 2026-12-30 | Owner OK to pull `caddy:2.11.9-alpine` (webhook-only proxy) |
 | 2026-12-30 | M1.2 spike result: Raw Body gives exact bytes and the Crypto-node HMAC matches Web Crypto, so no fallback is needed. The Convex local backend listens on `0.0.0.0`, so containers reach it through `host.docker.internal` |
 | 2026-12-30 | M2.2: `by_borrower` replaced by `by_borrower_status` (the 10-pending limit becomes an exact bounded read). New error codes `INVALID_TRANSITION` and `LIMIT_REACHED` |
+| 2026-12-30 | M2.4: added `loans.listEvents` (participants and admins only, no recipient or event ID) so the slice page can show the outbox rows without an admin account |
 | 2026-12-30 | M2.3 split in two: backend (admin functions, loan reads, seed) and the vertical-slice page (new M2.4). Added `admin.listUsers`, which the trusted-lender screen needs to pick a user |
 
 ## Owner setup checklist
@@ -58,4 +59,4 @@ Things only the owner can do: accounts, secrets, console clicks.
 
 - [x] **Clerk application** `LendLoop` created, with the Convex integration activated. Keys go in `.env.local`, and the issuer is set with `npx convex env set CLERK_FRONTEND_API_URL …` (see README "Local setup").
 - [x] **Docker** running locally (used by M1.2). Create the Compose `.env` as described in the README.
-- [ ] Later (M2.4): create three demo users in the Clerk dev instance (lender, borrower, admin). Instructions will come in that PR.
+- [ ] Create three demo users in the Clerk dev instance (lender, borrower, admin), to test `/slice` (README "Try the vertical slice").

@@ -20,6 +20,7 @@ This document explains, in plain language and in detail, **how every piece of Le
 7. [Tools and listings](#7-tools-and-listings)
 8. [Loans: dates, states, availability and conflicts](#8-loans-dates-states-availability-and-conflicts)
    - [8b. Admin functions and demo data](#8b-admin-functions)
+   - [8c. The vertical-slice page](#8c-the-vertical-slice-page)
 9. [Automation part 1: the outbox](#9-automation-part-1-the-outbox)
 10. [Automation part 2: signing requests (HMAC v1)](#10-automation-part-2-signing-requests-hmac-v1)
 11. [Workflow A: request notifications, step by step](#11-workflow-a-request-notifications-step-by-step)
@@ -335,6 +336,7 @@ Result: **exactly one** approval wins. No locks are needed; serializable transac
 | `loans.listMine` | Any signed-in user | Loans where the caller is the **borrower** ("My requests") |
 | `loans.listIncoming` | Any signed-in user | Loans where the caller is the **lender** ("Incoming requests") |
 | `loans.get` | The borrower, the lender, or an admin | One loan. Anyone else gets `FORBIDDEN`, so a guessed ID reveals nothing |
+| `loans.listEvents` | The borrower, the lender, or an admin | The outbox rows of one loan: `type`, `state`, `attempts`, `occurredAt`. Same access rule as `loans.get`, and no recipient, event ID or error details |
 
 - **Same projection everywhere.** Each loan carries the tool name, both display names, the dates, the status, `isOverdue`, and `isBorrower` / `isLender` flags for the viewer. It never carries a user ID or token.
 - **Each status is read separately** (up to 50 each, then merged newest first, 100 max). A long history of returned loans therefore cannot push open requests out of the list.
@@ -363,6 +365,27 @@ Result: **exactly one** approval wins. No locks are needed; serializable transac
 - **Safe to run twice.** Users are matched by a `seed|…` identifier (it cannot collide with a real Clerk identity, so seeded people can never sign in), tools by owner and name. Loans are only created with a newly created tool, so a second run changes nothing.
 - **It writes no outbox rows**, on purpose: seeded history must not trigger notifications.
 - **It is an internal function**, so no browser can call it.
+
+---
+
+## 8c. The vertical-slice page
+
+`🧪 Implemented & tested` (M2.4) for the backend read. The page itself is checked by hand: there are no browser tests until M5.1. It lives at `/slice` and is replaced by the real screens in M3.
+
+**Why it exists:** it proves the whole chain from a real browser before the polished UI is built. Clerk sign-in, a Convex mutation, the state machine and the outbox row are all exercised by clicking.
+
+**What it shows**, in four sections:
+
+1. **List a tool** calls `tools.create`. The owner is never sent: Convex takes it from the signed-in identity.
+2. **Borrow a tool** lists other people's active tools and calls `loans.request` with two dates.
+3. **My requests** (`loans.listMine`) and **Incoming requests** (`loans.listIncoming`). On an incoming request, the lender gets Approve, Decline or Mark returned depending on the status.
+4. Under every loan, the **outbox rows** from `loans.listEvents`, one per transition. They stay `pending` until delivery is built in M4.2.
+
+**Things worth knowing:**
+
+- **The page waits for your `users` row.** Every private function needs it (see §4), so the sections render only once `users.current` returns something. Rendering them earlier would make their queries throw.
+- **Errors are safe to show.** Our errors carry a fixed message (`convex/lib/errors.ts`), and `lib/errorMessage.ts` shows that message. Anything else becomes a generic sentence.
+- **The UI is not the security.** The Approve button appears only for the lender, but `requireLender` in Convex is what actually blocks anyone else.
 
 ---
 

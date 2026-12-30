@@ -49,6 +49,16 @@ Requirements: Node.js 22 (`>=22.12`, see `.nvmrc`) and npm. A Clerk account (fre
    npx convex run seed:run
    ```
 
+### Try the vertical slice
+
+`/slice` is a deliberately plain page that exercises the whole backend once. It is replaced by the real screens in M3.
+
+1. In the Clerk dashboard, open the `LendLoop` application (Development instance), click **Users** then **Create user**. Create three fictional users with fake `+clerk_test` addresses, for example `lender-demo+clerk_test@example.com`, `borrower-demo+clerk_test@example.com` and `admin-demo+clerk_test@example.com`. In a Development instance, Clerk treats any address containing `+clerk_test` as a test address: it sends no email, and the verification code is always `424242`. A normal address would send the code to a real inbox.
+2. With `npm run dev` running, open <http://localhost:3000/slice> and sign in as `lender-demo`. List a tool.
+3. Sign out, sign in as `borrower-demo`, and request that tool for future dates. The request appears under "My requests", with an `outbox: loan.requested · pending` row.
+4. Sign back in as `lender-demo`. Under "Incoming requests", click **Approve**. A second row, `outbox: loan.approved`, appears. Both stay `pending` until delivery is built in M4.
+5. Optional: to make `admin-demo` an admin, sign in once as that user, then run step 6 of "Local setup" with its `tokenIdentifier`.
+
 ### Automation stack (n8n)
 
 Requires Docker with the Compose plugin. n8n 3.7.6, its Code-node runner and a webhook-only proxy run from `docker-compose.yml`.
