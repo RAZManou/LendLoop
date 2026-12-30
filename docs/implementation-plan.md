@@ -1,7 +1,7 @@
 # LendLoop — Implementation Plan
 
-> Status: **M0 (plan) complete — awaiting approval before M1.**
-> Last updated: 2026-12-29. This file is updated at the end of every milestone with actual progress.
+> Status: **approved by the owner on 2026-12-30.**
+> Live progress is tracked in [`progress.md`](./progress.md). This file changes only when scope, decisions or assumptions change.
 
 Related documents:
 
@@ -192,7 +192,7 @@ Full specification: [`automation-contracts.md`](./automation-contracts.md).
 
 ## 8. Milestones, acceptance criteria and effort
 
-Effort is the estimated focused developer time for a human, which matches the scale of a take-home assignment. Each milestone ends with checks, a plan update, a commit, and **a stop for your approval before the next milestone**.
+Effort is the estimated focused developer time for a human, which matches the scale of a take-home assignment. Milestones are split into PR-sized work items (see [`progress.md`](./progress.md)). Each item is proposed (`/mnext`), validated by the owner, built on its own branch, and delivered as a PR that the owner tests and merges (see `AGENTS.md` §3).
 
 | Milestone | Outcome | Completion gate (acceptance) | Est. effort |
 |---|---|---|---|
@@ -231,7 +231,8 @@ The thin vertical slice comes early: by the end of M2 a minimal page will let a 
 |---|---|---|
 | n8n Webhook "Raw Body" may not keep exact bytes, or may put them under an undocumented binary property | HMAC verification fails, or ends up verifying re-serialized JSON | **M1 spike** with fixed vectors. If raw bytes are not exact, the fallback is to sign the hash of the bytes Convex sends and check it in n8n against the Crypto node's binary Hash. The finding gets documented |
 | The Crypto node takes its HMAC secret only from a **Crypto credential** (docs). A constant-time compare needs the `crypto` built-in in the Code node, which is blocked by default | Verification is not timing-safe, or the secret leaks into node parameters | Secrets stay in two n8n Crypto credentials. The compare uses `crypto.timingSafeEqual` in a Code node, allowed through runner `env-overrides` (`NODE_FUNCTION_ALLOW_BUILTIN=crypto`) in **external** runner mode. `$env` access stays blocked |
-| A hosted Convex dev deployment cannot reach `localhost:5678` | Workflow A cannot be delivered | Option A: a **local Convex deployment** (`npx convex dev --local`) with n8n reaching the host through `host.docker.internal`. Option B: a cloud dev deployment plus a Cloudflare quick tunnel that points at a **webhook-only reverse proxy**, so the n8n editor is never exposed. Both are tested in M4 |
+| A hosted Convex dev deployment cannot reach `localhost:5678` | Workflow A cannot be delivered | **Chosen:** a **local Convex deployment** (`npx convex dev --local`), with n8n reaching the host through `host.docker.internal`. The alternative, documented only, is a cloud dev deployment plus a Cloudflare quick tunnel that points at a **webhook-only reverse proxy**, so the n8n editor is never exposed |
+| On Linux, a backend bound to `127.0.0.1` is not reachable from containers through `host.docker.internal` | n8n → Convex write-back fails locally | Verified in the M1.2 spike. Fallbacks: a small forwarding sidecar, or host networking for n8n. The result is recorded in `how-it-works.md` §14 |
 | `$env` is blocked in n8n expressions, so the Convex base URL cannot come from env | The workflow needs config after import | A single "Config" Set node holds the **non-secret** Convex `.site` URL. The README documents editing it after import |
 | Error Trigger does not fire for manual executions | Failure handling cannot be shown with "Execute workflow" | Failure is shown through the production webhook / schedule path, using Convex dev-only fault injection (`LENDLOOP_FAULT_INJECTION`, off by default) |
 | convex-test runs functions without true parallelism | The concurrent-approval test proves the logic, not Convex's own OCC | Tests cover sequential and `Promise.all` interleavings. The README cites Convex's serializable transaction guarantee and states the limitation plainly |
@@ -257,17 +258,15 @@ The thin vertical slice comes early: by the end of M2 a minimal page will let a 
 
 ---
 
-## 11. What I need from you (before or during M1)
+## 11. Owner decisions (2026-12-30)
 
-1. **Approval of this plan**, or the changes you want.
-2. **Clerk:** a development application (free tier) with the **Convex integration** turned on, plus its `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` and Frontend API URL. You put them in `.env.local` yourself; I never need to see the secret.
-3. **Convex:** the choice between a **local deployment** (no account needed; best for the n8n demo) and a cloud dev deployment (needs `npx convex login`, run by you as `! npx convex login`).
-4. Confirmation that Docker may pull `n8nio/n8n:3.7.6` and `n8nio/runners:3.7.6`.
+1. Plan approved.
+2. Clerk: the owner creates a development application. Step-by-step instructions are in [`progress.md`](./progress.md#owner-setup-checklist). Keys go into `.env.local` only and are never shared in chat.
+3. Convex: **local deployment**.
+4. Docker images `n8nio/n8n:3.7.6` and `n8nio/runners:3.7.6` approved.
 
 ---
 
-## 12. Progress log
+## 12. Progress
 
-| Date | Milestone | Status | Notes |
-|---|---|---|---|
-| 2026-12-29 | M0 | ✅ Done | Plan, architecture and contracts written; versions checked against official sources |
+Moved to [`progress.md`](./progress.md).

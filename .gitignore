@@ -1,0 +1,7 @@
+# Secrets and local env (the repository is public)
+.env
+.env.*
+!.env.example
+
+# Claude Code local settings (shared skills in .claude/skills are committed)
+.claude/settings.local.json

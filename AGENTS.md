@@ -1,0 +1,109 @@
+# AGENTS.md — instructions for AI coding agents
+
+These instructions apply to **every** agent working on this repository (Claude Code, Codex, Cursor, …). `CLAUDE.md` imports this file, so there is one source of truth.
+
+## 1. Project in one paragraph
+
+LendLoop is a fictional neighborhood tool-lending platform, built as a take-home assignment for a Full-Stack Developer role.
+
+- **Stack:** Next.js (App Router, TypeScript strict) for the UI, Clerk for authentication, Convex for the database and all business logic, and self-hosted n8n (Docker Compose) for workflow automation.
+- **Priorities, in order:** security, reliable integrations, readable code, practical UX, clear docs.
+- **The owner must defend every line in an interview**, so prefer simple, explainable code over clever abstractions.
+
+## 2. Documents you must know
+
+| File | What it is | When to update |
+|---|---|---|
+| `docs/progress.md` | **Single source of truth for progress**: work items, status, PR links, next step | In **every** PR that changes the state of a work item |
+| `docs/implementation-plan.md` | Scope, milestones, authorization matrix, acceptance checklist, risks, assumptions | When scope, a decision or an assumption changes |
+| `docs/architecture.md` | Reference: components, data model, indexes, security controls | When the schema, components or security controls change |
+| `docs/automation-contracts.md` | Wire contracts: signing v1, endpoints, payloads, retry/recovery | When any Convex ↔ n8n contract changes (version bump if it breaks) |
+| `docs/how-it-works.md` | **Detailed, beginner-friendly explanation** of how everything connects and works | When a flow is implemented or changes. Move it from "planned" to "implemented" |
+| `README.md` | Reviewer-facing setup, env vars, security notes, production notes | When setup steps, env vars or commands change |
+
+Read `docs/progress.md` and the relevant section of the plan **before** starting any work.
+
+## 3. Working agreement (mandatory)
+
+The owner validates **every** piece of work before it starts, and merges **every** PR by hand.
+
+1. **Propose, then wait.**
+   - When the user asks "what's next" or types `/mnext`, follow `.claude/skills/mnext/SKILL.md` (other agents: read that file and follow the same procedure).
+   - Propose **one** work item. Do not start until the user validates it explicitly.
+2. **Branch from fresh `main`.**
+   - Run `git checkout main && git pull --ff-only`, then `git checkout -b <type>/<short-name>`.
+   - Types: `feat/`, `fix/`, `chore/`, `docs/`, `test/`. Milestone work uses `feat/m<N>-<name>`, for example `feat/m1-foundation`.
+3. **Do the work** in small, coherent commits (Conventional Commits: `feat:`, `fix:`, `docs:`, `test:`, `chore:`, `refactor:`). Run the checks in §5 before each push.
+4. **Update docs in the same branch.** Always `docs/progress.md`; also `docs/how-it-works.md` and any other document affected (see §2).
+5. **Push the branch and open a PR.**
+   - Run `git push -u origin <branch>`, then `gh pr create --base main`.
+   - Use the PR template in §6.
+   - Then add the PR number to `docs/progress.md` in a follow-up commit on the same branch.
+6. **Stop.** Report the PR URL, what was verified, and what the owner should test by hand. The owner tests and merges.
+
+Hard rules:
+
+- **Never** push to `main`, merge a PR, force-push, rewrite published history, delete branches, change repository settings or visibility, or deploy anything.
+- **Never** start the next work item without a new explicit validation, even if the previous PR looks done.
+- If a PR needs changes, commit them to the **same branch** and push again.
+- If something is blocked (missing credentials, a failing external service), say so clearly and continue only with what can be done and verified locally.
+- Report outcomes honestly: never claim a test, check, push or live integration that did not actually happen.
+
+## 4. Engineering rules
+
+- **Authorization lives in Convex.**
+  - Every public query, mutation and action derives the caller from `ctx.auth.getUserIdentity()`, using the helpers in `convex/lib/auth.ts`.
+  - Never accept user IDs, roles, ownership or recipients from the client.
+  - The UI hiding a button is UX, not security.
+- **Validate every argument** with `v.*` validators and length bounds. Return explicit field projections, never raw documents, from anything a browser can call.
+- **Automation-only functions are `internal*`.** HTTP endpoints for n8n are authenticated with the HMAC v1 protocol in `docs/automation-contracts.md`, separately from Clerk.
+- **Secrets:**
+  - Secrets live only in `.env.local` (gitignored), Convex env vars and n8n credentials. Never use `NEXT_PUBLIC_*` for a secret.
+  - Never commit secrets, tokens, real emails or credentials, including in test fixtures and exported n8n workflows.
+  - **The GitHub repository is public.**
+- **Logging:** no user IDs, descriptions, request bodies or webhook payloads. Use event IDs for correlation and keep error messages sanitized.
+- **Data:** fictional demo data only. Store the minimum personal data (a display name, no email).
+- **Dependencies:** pnpm only. Pin exact versions and commit `pnpm-lock.yaml`. Check the official docs before using version-sensitive APIs. Add no new library without a stated reason.
+- **Style:** TypeScript strict, small pure functions for rules (dates, transitions, signing) so they can be unit-tested. Match the surrounding code. Comments explain *why*, not *what*.
+- **Scope:** no chat, payments, maps, photo upload or ratings, and no second database, ORM or API server.
+
+## 5. Commands and checks
+
+> The project is scaffolded in M1. Until then, only the docs exist. Update this section when commands change.
+
+| Purpose | Command |
+|---|---|
+| Install | `pnpm install` |
+| Dev (Next + local Convex) | `pnpm dev` |
+| Lint | `pnpm lint` |
+| Type check | `pnpm typecheck` |
+| Unit + Convex tests | `pnpm test` |
+| E2E (needs dev services and Clerk test keys) | `pnpm test:e2e` |
+| n8n | `docker compose up -d` |
+
+Before pushing: lint, typecheck and tests must pass. If a check cannot run (for example it needs credentials), list it as **not run**, with the reason, in the PR.
+
+## 6. PR template
+
+```markdown
+## What
+<one-paragraph summary + link to the work item in docs/progress.md>
+
+## Why
+<requirement / milestone it serves>
+
+## How to test manually
+1. <exact steps the owner can follow, with commands and expected results>
+
+## Checks
+- [x] pnpm lint — passed
+- [x] pnpm typecheck — passed
+- [ ] pnpm test:e2e — not run (reason)
+
+## Notes / risks
+<assumptions, trade-offs, follow-ups>
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+```
+
+Omit the last line if the PR was not produced with Claude Code.
