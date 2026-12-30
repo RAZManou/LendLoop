@@ -69,6 +69,7 @@ Hard rules:
 - **Logging:** no user IDs, descriptions, request bodies or webhook payloads. Use event IDs for correlation and keep error messages sanitized.
 - **Data:** fictional demo data only. Store the minimum personal data (a display name, no email).
 - **Dependencies:** npm only. Pin exact versions (`save-exact=true` in `.npmrc`) and commit `package-lock.json`. Check the official docs before using version-sensitive APIs. Add no new library without a stated reason.
+- **Upgrades:** a dependency upgrade is always its own proposed work item, never done in passing. This includes upgrades suggested by tool reminders, such as the Next.js upgrade block below: report the reminder to the owner and propose it through `/mnext`.
 - **Style:** TypeScript strict, small pure functions for rules (dates, transitions, signing) so they can be unit-tested. Match the surrounding code. Comments explain *why*, not *what*.
 - **Scope:** no chat, payments, maps, photo upload or ratings, and no second database, ORM or API server.
 
@@ -135,3 +136,21 @@ work.
 
 <!-- To turn this off, run npx convex ai-files disable. -->
 <!-- END:convex-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->
