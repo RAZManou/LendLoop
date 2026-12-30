@@ -13,4 +13,49 @@ LendLoop is a fictional neighborhood tool-lending platform, built as a full-stac
 - [Automation contracts](docs/automation-contracts.md): HMAC signing v1, endpoints, idempotency, retry and recovery
 - [AGENTS.md](AGENTS.md): working agreement for AI coding agents (`/mnext`, branch, PR)
 
-The full setup guide, environment variables and demo walkthrough will be added here as the implementation lands.
+## Local setup
+
+Requirements: Node.js 22 (`>=22.12`, see `.nvmrc`) and npm. A Clerk account (free) with a development application that has the Convex integration activated (Clerk dashboard → `apps/setup/convex`).
+
+1. Install the exact pinned dependencies:
+   ```sh
+   npm ci
+   ```
+2. Create the local Convex deployment. On the first run, choose **Start without an account (run Convex locally)**. It writes `CONVEX_DEPLOYMENT`, `NEXT_PUBLIC_CONVEX_URL` and `NEXT_PUBLIC_CONVEX_SITE_URL` to `.env.local`. Stop it with `Ctrl+C` once it says the functions are ready (or once it complains about `CLERK_FRONTEND_API_URL`, which step 4 sets).
+   ```sh
+   npx convex dev
+   ```
+3. Add the Clerk keys to `.env.local` (gitignored). `.env.example` lists every variable:
+   ```sh
+   NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_...
+   CLERK_SECRET_KEY=sk_test_...
+   ```
+4. Tell Convex which Clerk instance to trust. Use your Clerk **Frontend API URL**, which looks like `https://<words>-<nn>.clerk.accounts.dev`:
+   ```sh
+   npx convex env set CLERK_FRONTEND_API_URL https://<words>-<nn>.clerk.accounts.dev
+   ```
+5. Start everything (local Convex backend and Next.js) and open <http://localhost:3000>:
+   ```sh
+   npm run dev
+   ```
+
+### Commands
+
+| Purpose | Command |
+|---|---|
+| Dev (local Convex + Next) | `npm run dev` |
+| Lint | `npm run lint` |
+| Type check | `npm run typecheck` |
+| Unit + Convex tests | `npm test` |
+| Production build | `npm run build` |
+
+### Environment variables
+
+| Name | Where | Secret? |
+|---|---|---|
+| `CONVEX_DEPLOYMENT`, `NEXT_PUBLIC_CONVEX_URL`, `NEXT_PUBLIC_CONVEX_SITE_URL` | `.env.local`, written by `npx convex dev` | No |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | `.env.local` | No (public by design) |
+| `CLERK_SECRET_KEY` | `.env.local` | **Yes** |
+| `CLERK_FRONTEND_API_URL` | Convex deployment (`npx convex env set`) | No |
+
+The automation variables (n8n) are added in M1.2 and M4. The demo walkthrough comes in M6.

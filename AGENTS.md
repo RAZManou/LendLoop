@@ -68,25 +68,26 @@ Hard rules:
   - **The GitHub repository is public.**
 - **Logging:** no user IDs, descriptions, request bodies or webhook payloads. Use event IDs for correlation and keep error messages sanitized.
 - **Data:** fictional demo data only. Store the minimum personal data (a display name, no email).
-- **Dependencies:** pnpm only. Pin exact versions and commit `pnpm-lock.yaml`. Check the official docs before using version-sensitive APIs. Add no new library without a stated reason.
+- **Dependencies:** npm only. Pin exact versions (`save-exact=true` in `.npmrc`) and commit `package-lock.json`. Check the official docs before using version-sensitive APIs. Add no new library without a stated reason.
 - **Style:** TypeScript strict, small pure functions for rules (dates, transitions, signing) so they can be unit-tested. Match the surrounding code. Comments explain *why*, not *what*.
 - **Scope:** no chat, payments, maps, photo upload or ratings, and no second database, ORM or API server.
 
 ## 5. Commands and checks
 
-> The project is scaffolded in M1. Until then, only the docs exist. Update this section when commands change.
+> Update this section when commands change.
 
 | Purpose | Command |
 |---|---|
-| Install | `pnpm install` |
-| Dev (Next + local Convex) | `pnpm dev` |
-| Lint | `pnpm lint` |
-| Type check | `pnpm typecheck` |
-| Unit + Convex tests | `pnpm test` |
-| E2E (needs dev services and Clerk test keys) | `pnpm test:e2e` |
-| n8n | `docker compose up -d` |
+| Install | `npm install` (CI: `npm ci`) |
+| Dev (local Convex + Next) | `npm run dev` (runs `convex dev --start 'next dev'`) |
+| Lint | `npm run lint` |
+| Type check | `npm run typecheck` |
+| Unit + Convex tests | `npm test` |
+| Production build | `npm run build` |
+| E2E (needs dev services and Clerk test keys) | `npm run test:e2e` (added in M5.1) |
+| n8n | `docker compose up -d` (added in M1.2) |
 
-Before pushing: lint, typecheck and tests must pass. If a check cannot run (for example it needs credentials), list it as **not run**, with the reason, in the PR.
+Before pushing: lint, typecheck, tests and build must pass. If a check cannot run (for example it needs credentials), list it as **not run**, with the reason, in the PR.
 
 ## 6. PR template
 
@@ -101,9 +102,10 @@ Before pushing: lint, typecheck and tests must pass. If a check cannot run (for 
 1. <exact steps the owner can follow, with commands and expected results>
 
 ## Checks
-- [x] pnpm lint — passed
-- [x] pnpm typecheck — passed
-- [ ] pnpm test:e2e — not run (reason)
+- [x] npm run lint — passed
+- [x] npm run typecheck — passed
+- [x] npm test — passed
+- [ ] npm run test:e2e — not run (reason)
 
 ## Notes / risks
 <assumptions, trade-offs, follow-ups>

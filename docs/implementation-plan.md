@@ -56,15 +56,16 @@ Versions were checked on 2026-12-29 against npm, Docker Hub and the official doc
 | Component | Version | Notes |
 |---|---|---|
 | Node.js | 22 LTS (`>=22.12`) | Pinned in `.nvmrc` and `engines`. Next 16 needs `>=20.9` |
-| pnpm | 10.34.10 | Pinned through the `packageManager` field (Corepack) |
+| npm | Bundled with Node 22 | `save-exact=true` in `.npmrc`, and `package-lock.json` is committed (owner uses npm, not pnpm) |
 | Next.js (App Router) | 16.5.3 | Uses `proxy.ts` (it replaces `middleware.ts` in Next 16), and ESLint is run directly (not through `next lint`) |
 | React / React DOM | 19.3.1 | Within the Clerk peer range `~19.3.0-0` |
 | TypeScript | **6.0.3**, strict | Next supports TS 7, but `typescript-eslint` 8.79 needs `typescript <6.1.0`, so 6.0.x is the latest compatible version |
-| @clerk/nextjs | 7.15.3 | Uses the `<Show when="signed-in">` and `SignInButton` components |
-| convex | 1.52.0 | Uses the official Clerk integration (`ConvexProviderWithClerk`, `auth.config.ts`, `CLERK_JWT_ISSUER_DOMAIN`) |
+| @clerk/nextjs | 7.15.3 | Uses `SignInButton` and `UserButton`. Signed-in UI is gated with Convex's `<Authenticated>`, which waits until Convex has validated the token |
+| convex | 1.52.0 | Uses the official Clerk integration (`ConvexProviderWithClerk`, `auth.config.ts`). The issuer is the `CLERK_FRONTEND_API_URL` env var, declared in `convex/convex.config.ts` |
 | Tailwind CSS | 4.3.5 | Native HTML elements plus a few small local components; shadcn/ui is added only if a primitive (such as a dialog) needs it |
 | convex-test + @edge-runtime/vm | 0.0.76 / 5.0.0 | Backend tests in the `edge-runtime` environment |
-| Vitest | 5.1.x if convex-test works with it, otherwise 4.x | Checked in M1 |
+| Vitest | 5.1.2 | Checked in M1.1: works with convex-test 0.0.76 |
+| ESLint | 9.39.5 | Not 10.x: `eslint-plugin-react` (used by `eslint-config-next`) supports ESLint up to 9 |
 | Playwright | 1.66.1 | E2E smoke tests and key flows |
 | n8n | Docker `n8nio/n8n:3.7.6` (current **stable**) | Plus a version-matched `n8nio/runners:3.7.6` sidecar (external task-runner mode, as the docs recommend for 3.x) |
 
