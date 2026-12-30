@@ -13,6 +13,7 @@ import {
 } from "./lib/loanRules";
 import { loansOfParticipant, loanView, toLoanView } from "./lib/loanView";
 import { insertOutboxEvent } from "./lib/outbox";
+import { automationEventState, automationEventType } from "./lib/validators";
 
 // The borrower is the caller and the lender is the tool's owner. Neither is
 // an argument, so a client cannot request in someone else's name or pick who
@@ -181,5 +182,44 @@ export const get = query({
       throw appError("FORBIDDEN");
     }
     return await toLoanView(ctx, loan, viewer._id, todayUtc(Date.now()));
+  },
+});
+
+// The outbox rows of one loan, so the vertical-slice page can show that each
+// action wrote one. Same access rule as `get`. The projection leaves out the
+// recipient, the event ID and error details: those are for admins and n8n.
+// A loan has each transition at most once, so four rows is the ceiling.
+export const listEvents = query({
+  args: { loanId: v.id("loans") },
+  returns: v.array(
+    v.object({
+      type: automationEventType,
+      state: automationEventState,
+      attempts: v.number(),
+      occurredAt: v.number(),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    const viewer = await requireUser(ctx);
+    const loan = await ctx.db.get("loans", args.loanId);
+    if (loan === null) {
+      throw appError("NOT_FOUND");
+    }
+    const isParticipant = loan.borrowerId === viewer._id || loan.lenderId === viewer._id;
+    if (!isParticipant && viewer.role !== "admin") {
+      throw appError("FORBIDDEN");
+    }
+    const events = await ctx.db
+      .query("automationEvents")
+      .withIndex("by_loan", (q) => q.eq("loanId", loan._id))
+      .take(10);
+    return events
+      .map((event) => ({
+        type: event.type,
+        state: event.state,
+        attempts: event.attempts,
+        occurredAt: event.occurredAt,
+      }))
+      .sort((a, b) => a.occurredAt - b.occurredAt);
   },
 });

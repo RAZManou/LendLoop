@@ -216,6 +216,7 @@ toolAvailabilityToday(tool, approvedLoans) =
 
 - `archived` is not an availability state: it is the tool's own `status`, and archived tools never reach these views except for their owner.
 - **Loan views** (`loans.listMine`, `listIncoming`, `get`, `admin.listLoans`) share one projection: tool and person names, dates, status, derived `isOverdue`, and `isBorrower`/`isLender` flags. Never a user ID. Participant lists read each status separately (50 each, 100 total), so history cannot hide open requests.
+- **Loan events** (`loans.listEvents`) return a loan's outbox rows as `{ type, state, attempts, occurredAt }`, to the two participants and admins only. The recipient, event ID and error details stay server-side.
 - **Tool views** (`listActive`, `listMine`, `get`) carry `availability: { state, until?, nextBookingStart? }`.
 - **Public landing:** the tool is `active` and `available` today, and the projection is `{ name, category }`. No IDs, owners, descriptions or dates.
 - **Request form:** `checkAvailability(toolId, start, end)` returns `{ available, blockedRanges: [{start,end}] }`. The blocked ranges carry no borrower identity.
