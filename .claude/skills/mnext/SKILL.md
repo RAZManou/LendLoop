@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # /mnext — propose the next work item
 
-Your job is to **propose**, not to start. Do not create branches, write code or edit files (except the progress reconciliation in step 2) until the user explicitly validates the proposal.
+Your job is to **propose**, not to start. Do not create branches, write code or edit files until the user explicitly validates the proposal.
 
 ## Steps
 
@@ -15,10 +15,11 @@ Your job is to **propose**, not to start. Do not create branches, write code or 
    - `gh pr list --state open` and `gh pr list --state merged --limit 10`.
    - Read `docs/progress.md`, then the relevant milestone in `docs/implementation-plan.md` (§8 and the acceptance checklist in §8.1).
 
-2. **Reconcile progress.**
-   - Look for any item marked `🔍 In review` in `docs/progress.md` whose PR is now **merged**. Note it as done. The status change is committed as the first commit of the next work branch, never on `main`.
-   - A PR that is **open** still blocks everything that depends on it. Mention it.
-   - A PR that was **closed without merging** puts its item back to `⏳ To do`. Ask the user why, if that is unclear.
+2. **Check progress against the PRs.**
+   - Each work-item PR marks its own item `✅ Done` in its last commit, so `docs/progress.md` on `main` already lists every merged item as done.
+   - A PR that is **open** has not landed yet: its item is still `⏳ To do` on `main`, and it blocks everything that depends on it. Mention it.
+   - A PR that was **closed without merging** never changed `main`, so its item is still `⏳ To do`. Ask the user why, if that is unclear.
+   - If a merged PR's item is *not* `✅ Done` on `main` (an older PR, or a missed step), say so and fix it in the first commit of the next work branch, never on `main`.
 
 3. **Choose the next item.**
    - Take the first `⏳ To do` item whose dependencies are merged.
@@ -49,7 +50,8 @@ Follow `AGENTS.md` §3 exactly:
 
 1. Branch from fresh `main`.
 2. Implement in small commits.
-3. Update `docs/progress.md` (status `🔍 In review`) and `docs/how-it-works.md` (plus any other affected docs).
+3. Update `docs/how-it-works.md` (plus any other affected docs).
 4. Run the checks.
-5. Push the branch, open the PR using the template, and add the PR number to `docs/progress.md` in a follow-up commit.
-6. Report the PR URL and the manual test steps, then **stop**. Never merge.
+5. Push the branch and open the PR using the template.
+6. **Last commit:** update `docs/progress.md` (item `✅ Done` with the PR link, "Current status" updated), then push again.
+7. Report the PR URL and the manual test steps, then **stop**. Never merge.

@@ -14,7 +14,7 @@ LendLoop is a fictional neighborhood tool-lending platform, built as a take-home
 
 | File | What it is | When to update |
 |---|---|---|
-| `docs/progress.md` | **Single source of truth for progress**: work items, status, PR links, next step | In **every** PR that changes the state of a work item |
+| `docs/progress.md` | **Single source of truth for progress**: work items, status, PR links, next step | In the **last commit** of every work-item PR (see §3, step 6) |
 | `docs/implementation-plan.md` | Scope, milestones, authorization matrix, acceptance checklist, risks, assumptions | When scope, a decision or an assumption changes |
 | `docs/architecture.md` | Reference: components, data model, indexes, security controls | When the schema, components or security controls change |
 | `docs/automation-contracts.md` | Wire contracts: signing v1, endpoints, payloads, retry/recovery | When any Convex ↔ n8n contract changes (version bump if it breaks) |
@@ -34,18 +34,23 @@ The owner validates **every** piece of work before it starts, and merges **every
    - Run `git checkout main && git pull --ff-only`, then `git checkout -b <type>/<short-name>`.
    - Types: `feat/`, `fix/`, `chore/`, `docs/`, `test/`. Milestone work uses `feat/m<N>-<name>`, for example `feat/m1-foundation`.
 3. **Do the work** in small, coherent commits (Conventional Commits: `feat:`, `fix:`, `docs:`, `test:`, `chore:`, `refactor:`). Run the checks in §5 before each push.
-4. **Update docs in the same branch.** Always `docs/progress.md`; also `docs/how-it-works.md` and any other document affected (see §2).
+4. **Update docs in the same branch.** Update `docs/how-it-works.md` and any other document affected (see §2). `docs/progress.md` is updated last (step 6).
 5. **Push the branch and open a PR.**
    - Run `git push -u origin <branch>`, then `gh pr create --base main`.
    - Use the PR template in §6.
-   - Then add the PR number to `docs/progress.md` in a follow-up commit on the same branch.
-6. **Stop.** Report the PR URL, what was verified, and what the owner should test by hand. The owner tests and merges.
+6. **Record progress in the last commit.** As the final commit on the branch (`docs: mark <ID> done in progress`), update `docs/progress.md`:
+   - Set the item to `✅ Done` with the PR link.
+   - Update "Current status" (next step, what the owner is waiting on).
+   - Push again.
+
+   The file describes `main` *after* the merge. So merging the PR is what marks the item done, and the next `/mnext` reads it directly from `main`. A PR closed without merging leaves the item `⏳ To do` on `main`.
+7. **Stop.** Report the PR URL, what was verified, and what the owner should test by hand. The owner tests and merges.
 
 Hard rules:
 
 - **Never** push to `main`, merge a PR, force-push, rewrite published history, delete branches, change repository settings or visibility, or deploy anything.
 - **Never** start the next work item without a new explicit validation, even if the previous PR looks done.
-- If a PR needs changes, commit them to the **same branch** and push again.
+- If a PR needs changes, commit them to the **same branch** and push again. Touch `docs/progress.md` again only if the changes affect it.
 - If something is blocked (missing credentials, a failing external service), say so clearly and continue only with what can be done and verified locally.
 - Report outcomes honestly: never claim a test, check, push or live integration that did not actually happen.
 
