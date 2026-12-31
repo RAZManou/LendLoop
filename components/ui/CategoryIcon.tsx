@@ -26,6 +26,7 @@ const TINTS = {
 
 const SIZES = {
   sm: { box: "rounded-xl p-2", icon: "size-5" },
+  md: { box: "rounded-xl p-2.5", icon: "size-6" },
   lg: { box: "rounded-2xl p-3.5", icon: "size-9" },
 } as const;
 
@@ -43,18 +44,36 @@ export function CategoryIcon({ category, size = "sm" }: { category: ToolCategory
 // The top of a tool card: a tinted, dotted panel with the category icon on a
 // frosted tile, like a product photo. Inside a `group` card the tile tilts on
 // hover. `children` sit in its top-right corner (the availability badge).
-export function CategoryCover({ category, children }: { category: ToolCategory; children?: ReactNode }) {
+// `muted` greys it out, for an archived tool. The `hero` size is the tool
+// page's: it fills the height of its row.
+const COVER_SIZES = {
+  card: { box: "h-36 pt-7", tile: "size-16", icon: "size-8" },
+  hero: { box: "h-48 sm:h-full sm:min-h-56", tile: "size-24", icon: "size-12" },
+} as const;
+
+export function CategoryCover({
+  category,
+  size = "card",
+  muted = false,
+  children,
+}: {
+  category: ToolCategory;
+  size?: keyof typeof COVER_SIZES;
+  muted?: boolean;
+  children?: ReactNode;
+}) {
   const tint = TINTS[category];
+  const sizes = COVER_SIZES[size];
   return (
-    <div className={`relative flex h-36 items-center justify-center overflow-hidden bg-linear-to-br pt-7 ${tint.cover}`}>
+    <div className={`relative flex items-center justify-center overflow-hidden bg-linear-to-br ${sizes.box} ${tint.cover} ${muted ? "grayscale" : ""}`}>
       <span
         aria-hidden="true"
         className="absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,rgb(41_37_36/0.08)_1px,transparent_0)] bg-size-[14px_14px]"
       />
       <span
-        className={`relative inline-flex size-16 items-center justify-center rounded-2xl bg-white/80 shadow-sm ring-1 ring-white transition-transform duration-300 ease-soft motion-safe:group-hover:-rotate-6 motion-safe:group-hover:scale-110 ${tint.icon}`}
+        className={`relative inline-flex items-center justify-center rounded-2xl bg-white/80 shadow-sm ring-1 ring-white transition-transform duration-300 ease-soft motion-safe:group-hover:-rotate-6 motion-safe:group-hover:scale-110 ${sizes.tile} ${tint.icon}`}
       >
-        <Icon name={CATEGORY_ICONS[category]} className="size-8" />
+        <Icon name={CATEGORY_ICONS[category]} className={sizes.icon} />
       </span>
       {children && <div className="absolute right-3 top-3">{children}</div>}
     </div>

@@ -6,10 +6,10 @@ import { useState, type ReactNode } from "react";
 import { OwnerLine } from "@/components/tools/OwnerLine";
 import { BookedRanges, RequestForm } from "@/components/tools/RequestForm";
 import { AvailabilityBadge } from "@/components/ui/AvailabilityBadge";
-import { CategoryIcon } from "@/components/ui/CategoryIcon";
+import { CategoryCover } from "@/components/ui/CategoryIcon";
 import { Icon } from "@/components/ui/Icon";
 import { LoadingMessage } from "@/components/ui/StateMessage";
-import { cardClass, linkClass } from "@/components/ui/styles";
+import { cardClass, linkClass, sectionHelpClass, sectionTitleClass } from "@/components/ui/styles";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { addDays, LOAN_MAX_ADVANCE_DAYS } from "@/convex/lib/loanRules";
@@ -41,48 +41,51 @@ export function ToolDetail({ toolId }: { toolId: Id<"tools"> }) {
         All tools
       </Link>
 
-      <header className={`${cardClass} mt-4 flex flex-col gap-5 p-6 sm:flex-row sm:items-start`}>
-        <CategoryIcon category={tool.category} size="lg" />
-        <div className="min-w-0">
-          <h1 className="text-3xl font-bold tracking-tight text-stone-900">{tool.name}</h1>
-          <p className="mt-1 text-stone-600">
-            {CATEGORY_LABELS[tool.category]} · Condition: {CONDITION_LABELS[tool.condition]}
-          </p>
-          <div className="mt-3 flex flex-wrap items-center gap-3">
+      <header className={`${cardClass} mt-5 grid overflow-hidden sm:grid-cols-[16rem_1fr] lg:grid-cols-[20rem_1fr]`}>
+        <CategoryCover category={tool.category} size="hero" muted={tool.status === "archived"} />
+        <div className="min-w-0 p-6 sm:p-8">
+          <p className="text-xs font-semibold uppercase tracking-wider text-stone-500">{CATEGORY_LABELS[tool.category]}</p>
+          <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-stone-900 sm:text-4xl">{tool.name}</h1>
+          <p className="mt-2 text-stone-600">Condition: {CONDITION_LABELS[tool.condition]}</p>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
             <AvailabilityBadge availability={tool.availability} />
             {tool.availability.state === "available" && tool.availability.nextBookingStart && (
               <span className="text-sm text-stone-600">Next booking starts {formatDate(tool.availability.nextBookingStart)}</span>
             )}
           </div>
-          <div className="mt-3">
+          <div className="mt-5 border-t border-stone-100 pt-4">
             <OwnerLine ownerName={tool.ownerName} isOwner={tool.isOwner} ownerIsTrustedLender={tool.ownerIsTrustedLender} />
           </div>
         </div>
       </header>
 
-      <div className="mt-8 grid gap-8 md:grid-cols-[1fr_22rem]">
-        <div className="grid content-start gap-8">
+      <div className="mt-10 grid gap-10 md:grid-cols-[1fr_22rem]">
+        <div className="grid content-start gap-10">
           <section aria-labelledby="about">
-            <h2 id="about" className="mb-2 text-xl font-semibold">
+            <h2 id="about" className={`mb-3 ${sectionTitleClass}`}>
               About this tool
             </h2>
             {/* The description is plain text. React escapes it, so it cannot inject markup. */}
-            <p className="max-w-prose whitespace-pre-line text-stone-800">
+            <p className="max-w-prose whitespace-pre-line leading-relaxed text-stone-700">
               {tool.description === "" ? "The lender did not add a description." : tool.description}
             </p>
           </section>
 
           <section aria-labelledby="booked">
-            <h2 id="booked" className="text-xl font-semibold">
+            <h2 id="booked" className={sectionTitleClass}>
               Already booked
             </h2>
-            <p className="mb-3 mt-1 text-sm text-stone-600">Approved loans. Your dates cannot overlap these.</p>
+            <p className={sectionHelpClass}>Approved loans. Your dates cannot overlap these.</p>
             {availability === undefined ? <LoadingMessage /> : <BookedRanges ranges={blockedRanges} />}
           </section>
         </div>
 
-        <section aria-labelledby="request" className={`${cardClass} self-start p-5`}>
-          <h2 id="request" className="mb-3 text-xl font-semibold">
+        {/* Sticky on wide screens, so the form stays in view next to a long description. */}
+        <section aria-labelledby="request" className={`${cardClass} self-start p-6 md:sticky md:top-24`}>
+          <h2 id="request" className="mb-4 flex items-center gap-3 text-lg font-bold tracking-tight text-stone-900">
+            <span className="inline-flex size-9 items-center justify-center rounded-xl bg-linear-to-br from-brand-600 to-brand-800 text-white shadow-button">
+              <Icon name="calendar" className="size-4.5" />
+            </span>
             Request this tool
           </h2>
           {tool.isOwner ? (

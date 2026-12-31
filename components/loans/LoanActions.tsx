@@ -70,8 +70,9 @@ export function LoanActions({
 
   const available: LenderAction[] = status === "pending" ? ["approve", "decline"] : ["return"];
 
+  // `relative` lifts the buttons above the card's stretched link.
   return (
-    <div className="mt-4">
+    <div className="relative">
       <div className="flex flex-wrap gap-2">
         {available.map((action) => (
           <button
@@ -79,7 +80,7 @@ export function LoanActions({
             type="button"
             disabled={pending}
             onClick={() => setAsking(action)}
-            className={`inline-flex items-center gap-1.5 ${action === "decline" ? secondaryButtonClass : buttonClass}`}
+            className={action === "decline" ? secondaryButtonClass : buttonClass}
           >
             <Icon name={COPY[action].icon} className="size-4" />
             {pending ? "Working…" : COPY[action].button}

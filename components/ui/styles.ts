@@ -29,8 +29,15 @@ export const linkClass = `rounded-sm font-semibold text-brand-700 underline deco
 export const cardClass = "rounded-card bg-white shadow-card ring-1 ring-stone-900/5";
 
 // For a card that is (or holds) a link: it lifts on hover, its edge turns
-// terracotta, and it shows the focus ring of the link inside it.
-export const interactiveCardClass = `${cardClass} transition duration-200 ease-soft hover:shadow-card-hover hover:ring-brand-300 motion-safe:hover:-translate-y-1 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700`;
+// terracotta, and it shows the focus ring of the link inside it. The ring
+// follows the link only, so a focused button inside the card keeps its own.
+export const interactiveCardClass = `${cardClass} transition duration-200 ease-soft hover:shadow-card-hover hover:ring-brand-300 motion-safe:hover:-translate-y-1 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-brand-700`;
+
+// The card's title link. Its ::after covers the whole card (which must be
+// `relative`), so the card is one big click target and the link's name stays
+// the title. Buttons and forms inside the card sit in a `relative` wrapper:
+// positioned later in the page, they paint above the ::after and stay clickable.
+export const stretchedLinkClass = "after:absolute after:inset-0 after:rounded-card focus-visible:outline-none";
 
 export const badgeClass = "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset";
 

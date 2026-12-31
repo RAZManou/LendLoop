@@ -4,7 +4,7 @@ import { useQuery } from "convex/react";
 import { useState } from "react";
 import { LoanCard } from "@/components/loans/LoanCard";
 import { EmptyMessage, LoadingMessage } from "@/components/ui/StateMessage";
-import { labelClass, secondaryButtonClass } from "@/components/ui/styles";
+import { labelClass, secondaryButtonClass, sectionHelpClass, sectionTitleClass } from "@/components/ui/styles";
 import { Select } from "@/components/ui/Select";
 import { api } from "@/convex/_generated/api";
 
@@ -18,10 +18,10 @@ export function AdminLoans() {
 
   return (
     <section aria-labelledby="admin-loans">
-      <h2 id="admin-loans" className="text-xl font-semibold">
+      <h2 id="admin-loans" className={sectionTitleClass}>
         All loans
       </h2>
-      <p className="mb-4 mt-1 max-w-prose text-sm text-stone-600">
+      <p className={sectionHelpClass}>
         Every request on the platform. This view is read-only: only the lender approves, declines or confirms a
         return.
       </p>
@@ -56,7 +56,7 @@ export function AdminLoans() {
           <p aria-live="polite" className="mb-3 text-sm text-stone-600">
             {loans.length} {loans.length === 1 ? "loan" : "loans"}
           </p>
-          <ul className="grid gap-3 sm:grid-cols-2">
+          <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {loans.map((loan) => (
               <LoanCard key={loan._id} loan={loan} as="admin" />
             ))}

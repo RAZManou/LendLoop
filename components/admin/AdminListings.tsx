@@ -4,12 +4,13 @@ import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { OwnerLine } from "@/components/tools/OwnerLine";
+import { CardArrow } from "@/components/ui/CardArrow";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Detail } from "@/components/ui/Detail";
 import { Icon } from "@/components/ui/Icon";
 import { EmptyMessage, LoadingMessage, ResultMessage } from "@/components/ui/StateMessage";
-import { cardClass, secondaryButtonClass } from "@/components/ui/styles";
+import { interactiveCardClass, secondaryButtonClass, sectionHelpClass, sectionTitleClass, stretchedLinkClass } from "@/components/ui/styles";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { countPendingByTool } from "@/lib/adminLoans";
@@ -25,10 +26,10 @@ export function AdminListings() {
 
   return (
     <section aria-labelledby="admin-listings">
-      <h2 id="admin-listings" className="text-xl font-semibold">
+      <h2 id="admin-listings" className={sectionTitleClass}>
         Listings
       </h2>
-      <p className="mb-4 mt-1 max-w-prose text-sm text-stone-600">
+      <p className={sectionHelpClass}>
         Every tool neighbors can borrow right now. Remove one that breaks the rules: its pending requests are declined, and
         approved loans run to their end.
       </p>
@@ -46,7 +47,7 @@ export function AdminListings() {
       ) : tools.length === 0 ? (
         <EmptyMessage>No active listings, so there is nothing to moderate. Tools appear here as soon as a neighbor lists one.</EmptyMessage>
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2">
+        <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {tools.map((tool) => (
             <ListingItem
               key={tool._id}
@@ -92,16 +93,16 @@ function ListingItem({
   const { run, pending, error } = useAction();
 
   return (
-    <li className={`${cardClass} p-4`}>
+    <li className={`${interactiveCardClass} group relative flex flex-col p-5`}>
       <div className="flex gap-4">
-        <CategoryIcon category={category} />
+        <CategoryIcon category={category} size="md" />
         <div className="min-w-0 flex-1">
-          <h3 className="font-semibold text-stone-900">
-            <Link href={`/tools/${toolId}`} className="hover:underline focus-visible:outline-2 focus-visible:outline-brand-700">
+          <p className="text-xs font-semibold uppercase tracking-wider text-stone-500">{CATEGORY_LABELS[category]}</p>
+          <h3 className="mt-0.5 text-lg font-bold tracking-tight text-stone-900 transition-colors duration-150 group-hover:text-brand-800">
+            <Link href={`/tools/${toolId}`} className={stretchedLinkClass}>
               {name}
             </Link>
           </h3>
-          <p className="mt-1 text-sm text-stone-600">{CATEGORY_LABELS[category]}</p>
           <div className="mt-2 grid gap-1.5 text-sm text-stone-600">
             <OwnerLine ownerName={ownerName} isOwner={isOwner} ownerIsTrustedLender={ownerIsTrustedLender} />
             <Detail icon="hourglass">
@@ -110,20 +111,22 @@ function ListingItem({
           </div>
         </div>
       </div>
-      <div className="mt-4">
+      <div className="mt-auto flex items-end justify-between gap-3 pt-5">
+        {/* `relative` lifts the button above the card's stretched link. */}
         <button
           type="button"
           disabled={pending}
           aria-label={`Remove listing ${name}`}
           onClick={() => setConfirming(true)}
-          className={`inline-flex items-center gap-1.5 ${secondaryButtonClass}`}
+          className={`relative ${secondaryButtonClass}`}
         >
           <Icon name="archive" className="size-4" />
           {pending ? "Removing…" : "Remove listing"}
         </button>
+        <CardArrow className="ml-auto" />
       </div>
       {error && (
-        <div className="mt-2">
+        <div className="relative mt-3">
           <ResultMessage ok={false}>{error}</ResultMessage>
         </div>
       )}

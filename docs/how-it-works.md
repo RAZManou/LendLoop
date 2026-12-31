@@ -28,6 +28,7 @@ This document explains, in plain language and in detail, **how every piece of Le
    - [8h. The product screens' design](#8h-the-product-screens-design)
    - [8i. The admin design and the final pass](#8i-the-admin-design-and-the-final-pass)
    - [8j. Design v2: font, header, logo and cards](#8j-design-v2-font-header-logo-and-cards)
+   - [8k. Design v2 on every screen: clickable cards](#8k-design-v2-on-every-screen-clickable-cards)
 9. [Automation part 1: the outbox](#9-automation-part-1-the-outbox)
 10. [Automation part 2: signing requests (HMAC v1)](#10-automation-part-2-signing-requests-hmac-v1)
 11. [Workflow A: request notifications, step by step](#11-workflow-a-request-notifications-step-by-step)
@@ -567,7 +568,7 @@ M7.3 redesigns the admin page and the error screens, then checks the whole app. 
 
 `🧪 Implemented & tested` (M7.4). The browser tests pass without a change. The rest was checked with screenshots and short Playwright scripts that were not kept (see "How it was checked" below).
 
-M7.4 makes the look more modern. It changes only the frontend: no Convex function, schema or contract, and no new npm package. M7.5 applies the same pieces to the remaining screens.
+M7.4 makes the look more modern. It changes only the frontend: no Convex function, schema or contract, and no new npm package. M7.5 applies the same pieces to the remaining screens (§8k).
 
 **Font**
 
@@ -586,7 +587,7 @@ M7.4 makes the look more modern. It changes only the frontend: no Convex functio
 - **Fields:** taller, rounder, and on focus the border turns `brand-600` with a soft 4px glow. The border change means the focus does not rely on the glow alone. `aria-invalid` turns the border red.
 - **`Select`** (`components/ui/Select.tsx`) is a native `<select>` with the browser's arrow hidden (`appearance-none`) and our chevron drawn on top. Being native, it keeps keyboard use, screen readers and phone pickers.
 - **Filter chips** (`chipClass`) carry the category icon. The checked chip is filled dark, not just recolored.
-- `sectionTitleClass` and `sectionHelpClass` give every block heading the same look (used by the landing page now, and the other screens in M7.5).
+- `sectionTitleClass` and `sectionHelpClass` give every block heading the same look (the landing page in M7.4, every other screen since M7.5).
 
 **Logo and header**
 
@@ -619,6 +620,40 @@ M7.4 makes the look more modern. It changes only the frontend: no Convex functio
 - **Reduced motion:** a card's transition drops from 0.2 s to 0.00001 s.
 - **Contrast:** every new text pair computed against WCAG AA (lowest: `stone-500` category labels on white, 4.8:1).
 - **Size:** client JavaScript unchanged at about 290 KiB gzipped. CSS went from about 6 to 9 KiB gzipped. Add the 27 KiB font file.
+
+## 8k. Design v2 on every screen: clickable cards
+
+`🧪 Implemented & tested` (M7.5). The browser tests pass without a change (see "How it was checked" below for the one that needs local setup).
+
+M7.5 brings the v2 pieces of §8j to the screens M7.4 did not touch. Frontend only again: no Convex function, schema or contract, and no new npm package.
+
+**Whole-card links next to buttons**
+
+Loan cards (My requests, Incoming, Admin's All loans), listing cards (My listings) and Admin's listing cards now open the tool when you click anywhere on them, like the All tools cards. The difficulty is that these cards also hold buttons (Approve, Mark returned, Edit, Archive, Remove listing), and a button inside a link is invalid HTML.
+
+- **The link is only the title.** `stretchedLinkClass` (in `components/ui/styles.ts`) gives the title link an `::after` that covers the whole card, which is `relative`. The link's accessible name stays the tool name, so a screen reader hears "Tourne vis, link", not the whole card's text.
+- **Buttons sit above it.** The buttons (and the edit form and error messages) are wrapped in an element with `relative`. Positioned elements paint in page order, so a positioned wrapper that comes after the link paints above its `::after` and gets the clicks. No `z-index` is needed.
+- **The focus ring follows the link only.** `interactiveCardClass` used `focus-within`, which would also ring the whole card when one of its buttons has focus. It now uses `has-[a:focus-visible]`: the card shows the ring when its link has keyboard focus, and a focused button shows its own ring. A mouse click no longer leaves a ring on the card either.
+- **Editing a listing** turns the stretched link off (the form would sit under it) and makes the card span the whole row, because the form needs the width.
+- `CardArrow` (the round arrow that fills on hover) is shared by every clickable card. It is decoration (`aria-hidden`): the title link names the target.
+
+**Screen by screen**
+
+- **Loan cards:** the tool name is the title, with "Asked by…" or "Lent by…" under it and the status badge on the right. The dates are in bold. The lender's buttons sit in the footer with the arrow.
+- **Listing cards** use the same cover as the All tools cards, with the availability badge (or "Archived") in its corner. An archived tool's cover is greyed out (`muted`), on top of the word "Archived".
+- **Section headings** on every screen use `sectionTitleClass` and `sectionHelpClass`. The item count is a small pill (`CountBadge`). Its parentheses are visually hidden but read aloud, so the heading's name stays "Lent out (2)".
+- **Notifications:** a larger tinted icon tile, the kind as the title and the time on the right with a clock icon.
+- **Admin:** the four jump links are pills with icons. Users get an initial avatar (decoration, `aria-hidden`: the name is written next to it). The Automation block's two lists get a heading with an icon tile, and their cards sit in two columns on wide screens.
+- **Tool page:** a large category cover on the left of the header (on top on phones). The request form is sticky on wide screens, so it stays in view next to a long description, and its button spans the card. Booked dates are amber pills; "no bookings yet" is a green note.
+- **Sign-in gate, error page and 404 page:** an icon tile, a bigger heading and the same buttons. The 404 page says "Error 404" above its heading.
+
+**How it was checked**
+
+- **Screenshots** of My requests, Incoming, My listings (also while editing), Notifications, a tool page and the 404 page, at 1280 px and 390 px wide, signed in as the fictional demo users. Nothing scrolls sideways on phones.
+- **Click targets,** by script: on a listing card, the point in the middle of the cover and of the body is the title link, and the point on a button is the button. A click on the card body opens the tool. A click on "Mark returned" opens its dialog without leaving the page, and Cancel closes it.
+- **Keyboard:** with the focus on a card's title link, the whole card shows its outline. On a button, only the button does.
+- **Not seen:** the Admin screens. No fictional demo user is an admin in the local data, so they were not screenshotted. They use the same loan card, the same shared classes and the same `stretchedLinkClass` pattern as the screens above.
+- **Size:** client JavaScript still about 292 KiB gzipped. CSS went from about 9 to 10 KiB gzipped.
 
 ---
 
