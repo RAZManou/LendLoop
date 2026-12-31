@@ -19,6 +19,10 @@ const NAV = [
 
 const ADMIN_NAV = { href: "/admin", label: "Admin" } as const;
 
+// Clerk's unlayered styles remove the outline and beat Tailwind's layered
+// utilities, so these need `!` (important) to apply.
+const userButtonFocusClass = "rounded-full focus-visible:outline-2! focus-visible:outline-offset-2! focus-visible:outline-brand-700!";
+
 export function SiteHeader() {
   return (
     <header className="sticky top-0 z-20 border-b border-stone-200 bg-white/90 backdrop-blur">
@@ -50,7 +54,8 @@ export function SiteHeader() {
         <Authenticated>
           <div className="flex items-center gap-3">
             <CurrentUser />
-            <UserButton />
+            {/* Clerk's button shows no keyboard focus of its own, so it gets ours. */}
+            <UserButton appearance={{ elements: { userButtonTrigger: userButtonFocusClass } }} />
           </div>
         </Authenticated>
       </div>

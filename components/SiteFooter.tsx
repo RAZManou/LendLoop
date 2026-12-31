@@ -3,6 +3,9 @@ import { LogoMark } from "@/components/ui/Logo";
 
 const REPO_URL = "https://github.com/RAZManou/LendLoop";
 
+const footerLinkClass =
+  "rounded-sm transition-colors duration-150 hover:text-stone-900 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700";
+
 export function SiteFooter() {
   return (
     <footer className="border-t border-stone-200 bg-white">
@@ -15,13 +18,13 @@ export function SiteFooter() {
           </p>
         </div>
         <nav aria-label="Footer" className="flex gap-4">
-          <Link href="/" className="hover:text-stone-900 hover:underline">
+          <Link href="/" className={footerLinkClass}>
             Home
           </Link>
-          <Link href="/#how-it-works" className="hover:text-stone-900 hover:underline">
+          <Link href="/#how-it-works" className={footerLinkClass}>
             How it works
           </Link>
-          <a href={REPO_URL} className="hover:text-stone-900 hover:underline">
+          <a href={REPO_URL} className={footerLinkClass}>
             Source code
           </a>
         </nav>
