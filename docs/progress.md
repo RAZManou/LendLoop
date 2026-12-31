@@ -5,8 +5,8 @@
 
 ## Current status
 
-- **Current milestone:** M6 done. Every work item is merged once PR #19 is. The planned scope is complete.
-- **Next step:** none planned. Proposals for later: the `ws` advisories (a `convex` dependency item), a CSP `script-src` with nonces, rate limiting, and the optional activity timeline O1. Run `/mnext` to propose one.
+- **Current milestone:** M6 done and merged (PR #19), so the original plan is complete. M7 (design) is added, with three items, none started.
+- **Next step:** run `/mnext`. It will propose **M7.1** (design foundation). Other proposals for later: the `ws` advisories (a `convex` dependency item), a CSP `script-src` with nonces, rate limiting, and the optional activity timeline O1. Run `/mnext` to propose one.
 - **Waiting on the owner:** follow the README in a fresh directory with your Clerk keys (the one check that was not run), and follow `docs/demo-script.md` by hand.
 
 ## Work items
@@ -35,6 +35,22 @@ Milestones from `docs/implementation-plan.md` §8, split into PR-sized items.
 | M5.2 | Security review pass (the optional activity timeline O1 was not done) | M5.1b | ✅ Done | [PR #17](https://github.com/RAZManou/LendLoop/pull/17) |
 | M5.3 | Admin screen: workflow failure reports, failed events, replay | M4.3, M3.3 | ✅ Done | [PR #18](https://github.com/RAZManou/LendLoop/pull/18) |
 | M6.1 | README (setup, env vars, security, production notes), final verification, demo script, interview Q&A | M5.2, M5.3 | ✅ Done | [PR #19](https://github.com/RAZManou/LendLoop/pull/19) |
+| M7.1 | Design foundation: color, type and spacing tokens, logo and favicon, new header and footer, landing page with a hero and a short "how it works" for new visitors, shared UI pieces (buttons, cards, badges, empty states) with hover and focus animations | M6.1 | ⏳ To do | |
+| M7.2 | Design of the product screens: All tools, tool detail and request form, My listings, My requests, Incoming, Notifications. Icons, cards, status badges, hover animations, and short help texts on every screen and form | M7.1 | ⏳ To do | |
+| M7.3 | Design of Admin and the final pass: Admin screens, error and loading states, `prefers-reduced-motion`, contrast and keyboard check, mobile layout, performance check (bundle size, images, fonts), README and demo script screenshots or wording updated | M7.2 | ⏳ To do | |
+
+### M7 — Design (added 2026-12-31, after the original plan)
+
+Goal: a modern, clean, easy-to-understand interface with some personality. Frontend only: **no change to Convex functions, schema or the automation contracts**.
+
+Rules for the three items:
+
+- **Understandable first:** every screen and form gets a one-line description of what it is for, and each empty state says what to do next.
+- **Motion with restraint:** hover and focus animations on cards and buttons, and short transitions only. All of it stops under `prefers-reduced-motion`.
+- **Not by color alone:** keep text and icons on every status, and keep contrast at WCAG AA. The M3.3 accessibility work must not regress.
+- **No new library by default:** use Tailwind, CSS and inline SVG icons and logo. A library (for example an icon set or an animation package) is added only if the owner agrees when the item is proposed, with the reason and an exact pin (AGENTS.md §4).
+- **Stay in scope:** no chat, payments, maps, photo upload or ratings. The tool "photo" is an icon by category, not an upload.
+- **Keep the tests meaningful:** the Playwright flows look for visible text and roles, so changed labels are updated in the same PR. `npm run lint`, `typecheck`, `npm test`, `npm run build` and the public e2e tests must still pass.
 
 ## Decisions log
 
