@@ -1,0 +1,15 @@
+# Secret scan config (gitleaks 8.30.1). Extends the default rules.
+title = "LendLoop secret scan"
+
+[extend]
+useDefault = true
+
+# Code that *reads* a secret from an env object (`secret = env.X`,
+# `hmacSecret: convexEnv.X`) trips the generic-api-key rule. The captured value
+# is an identifier, not a secret. The allowlist is limited to that exact shape,
+# so a real literal assigned to a variable is still reported.
+[[allowlists]]
+description = "Env var reads flagged by generic-api-key"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+regexes = ['''^(?:convexEnv|env|process\.env)\.[A-Z][A-Z0-9_]*$''']
