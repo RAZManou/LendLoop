@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
-import { buttonClass, cardClass, linkClass } from "@/components/ui/styles";
+import { buttonClass, cardClass, containerClass, linkClass } from "@/components/ui/styles";
 import { errorMessage } from "@/lib/errorMessage";
 
 // What an `error.tsx` shows: the sanitized message, a retry, and a way out.
@@ -18,7 +18,7 @@ export function ErrorScreen({
   backLabel: string;
 }) {
   return (
-    <main id="main" className="mx-auto max-w-4xl px-4 py-10">
+    <main id="main" className={`${containerClass} py-10 sm:py-14`}>
       <div role="alert" className={`${cardClass} mx-auto flex max-w-lg flex-col items-center gap-3 p-8 text-center`}>
         <span className="rounded-full bg-red-50 p-3 text-red-800">
           <Icon name="alert" className="size-6" />

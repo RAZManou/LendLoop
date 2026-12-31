@@ -1,9 +1,11 @@
 @import "tailwindcss";
 
-/* Design tokens (M7). Tailwind turns each one into utilities, for example
-   `bg-brand-700` or `rounded-card`. The neutrals stay Tailwind's stone scale.
-   Text pairs used in the UI are checked against WCAG AA: white on brand-700
-   is 6.4:1, brand-700 on brand-50 is 5.9:1, accent-700 on accent-50 is 6.8:1. */
+/* Design tokens (M7, v2 in M7.4). Tailwind turns each one into utilities,
+   for example `bg-brand-700` or `rounded-card`. The neutrals stay Tailwind's
+   stone scale. Text pairs used in the UI are checked against WCAG AA: white
+   on brand-600 is 5.0:1 (the lightest end of the button gradient), white on
+   brand-700 is 6.4:1, brand-700 on brand-50 is 5.9:1, accent-700 on accent-50
+   is 6.8:1, stone-600 on stone-100 is 6.9:1. */
 @theme {
   /* Terracotta: primary buttons, links, the logo and the current page. */
   --color-brand-50: #fdf5f1;
@@ -23,17 +25,25 @@
   --color-accent-600: #4a6b47;
   --color-accent-700: #3f5a3c;
 
-  /* A system font stack: no download, nothing for the CSP to allow. */
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --text-display: 3.75rem;
+  --text-display--line-height: 1.05;
+  --text-display--letter-spacing: -0.035em;
 
-  --text-display: 2.5rem;
-  --text-display--line-height: 1.1;
-  --text-display--letter-spacing: -0.02em;
-
-  --radius-card: 0.875rem;
-  --shadow-card: 0 1px 2px rgb(41 37 36 / 0.06), 0 1px 3px rgb(41 37 36 / 0.08);
-  --shadow-card-hover: 0 4px 12px rgb(41 37 36 / 0.1), 0 2px 4px rgb(41 37 36 / 0.06);
+  --radius-card: 1.25rem;
+  --radius-field: 0.75rem;
+  /* Layered shadows: a tight one for the edge, a wide soft one for depth. The
+     hover shadow is tinted with the brand color, so a lifted card glows a little. */
+  --shadow-card: 0 1px 2px rgb(41 37 36 / 0.05), 0 4px 16px -4px rgb(41 37 36 / 0.08);
+  --shadow-card-hover: 0 2px 4px rgb(41 37 36 / 0.05), 0 20px 40px -12px rgb(132 58 33 / 0.25);
+  --shadow-button: 0 1px 2px rgb(95 42 24 / 0.25), inset 0 1px 0 rgb(255 255 255 / 0.15);
   --ease-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* `inline`, because the value points at the variable that `next/font` sets on
+   <html> (Plus Jakarta Sans, self-hosted at build time). The system stack is
+   the fallback while it loads. */
+@theme inline {
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
 }
 
 /* A safety net behind the `motion-safe:` variants: with reduced motion on,
@@ -47,6 +57,24 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* A soft terracotta glow behind the top of every page. Plus Jakarta Sans has
+   narrow spaces, and browsers that round glyph widths to whole pixels make
+   small text look glued together, so words get a little extra room. */
+body {
+  word-spacing: 0.06em;
+  background-image: radial-gradient(ellipse 80rem 30rem at 50% -10rem, rgb(251 232 223 / 0.8), transparent 70%);
+  background-repeat: no-repeat;
+}
+
+/* Browsers reset word-spacing on form controls, and Tailwind's base styles
+   only re-inherit the font and letter-spacing. */
+button,
+input,
+select,
+textarea {
+  word-spacing: inherit;
 }
 
 /* The header is sticky, so an anchor jump (the skip link, "How it works")
