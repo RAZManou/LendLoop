@@ -5,9 +5,9 @@
 
 ## Current status
 
-- **Current milestone:** M5 in progress. M5.1a (CI and secret scan) is done. M5.1b (Playwright) is next.
-- **Next step:** run `/mnext`. It will propose **M5.1b** (Playwright flows). It may also propose a small item for an admin screen that lists failure reports and replays failed events, which no screen offers yet.
-- **Waiting on the owner:** nothing now. For M5.1b, the authenticated flows need Clerk testing tokens, and `/mnext` will give the exact steps.
+- **Current milestone:** M5 in progress. M5.1a (CI and secret scan) and M5.1b (Playwright) are done. M5.2 (security review) is next.
+- **Next step:** run `/mnext`. It will propose **M5.2**. It may also propose a small item for an admin screen that lists failure reports and replays failed events, which no screen offers yet.
+- **Waiting on the owner:** add `E2E_LENDER_EMAIL`, `E2E_BORROWER_EMAIL` and `E2E_ADMIN_EMAIL` (the three Clerk dev demo users) to `.env.local` and run `npm run test:e2e`. The authenticated flows were written but have not run yet, so this is their first real run.
 
 ## Work items
 
@@ -31,7 +31,7 @@ Milestones from `docs/implementation-plan.md` §8, split into PR-sized items.
 | M4.2 | Outbox delivery action, retry/backoff, recovery cron, replay; **Workflow A** export | M4.1 | ✅ Done | [PR #13](https://github.com/RAZManou/LendLoop/pull/13) |
 | M4.3 | **Workflow B** (daily overdue) + **error workflow**; fault injection; end-to-end verification in a clean n8n | M4.2 | ✅ Done | [PR #14](https://github.com/RAZManou/LendLoop/pull/14) |
 | M5.1a | GitHub Actions CI (lint, typecheck, tests, build); gitleaks secret scan of the history and workflow exports | M3.3, M4.3 | ✅ Done | [PR #15](https://github.com/RAZManou/LendLoop/pull/15) |
-| M5.1b | Playwright flows (public page in CI, authenticated flows credential-gated) | M5.1a | ⏳ To do | |
+| M5.1b | Playwright flows (public page in CI, authenticated flows credential-gated) | M5.1a | ✅ Done | [PR #16](https://github.com/RAZManou/LendLoop/pull/16) |
 | M5.2 | Security review pass; optional per-loan activity timeline (O1) | M5.1b | ⏳ To do | |
 | M6.1 | README (setup, env vars, security, production notes), final verification, demo script, interview Q&A | M5.2 | ⏳ To do | |
 
@@ -66,6 +66,7 @@ Milestones from `docs/implementation-plan.md` §8, split into PR-sized items.
 | 2026-12-31 | M4.3: a loan that fails in Workflow B does not stop the others. The run fails once at the end, so the error workflow fires once per run. The error workflow must be published, and `setup-n8n.mjs` does it. Open point: no screen lists `workflowFailures` or offers replay. Propose it as its own item |
 | 2026-12-31 | M5.1 split into M5.1a (CI and secret scan, no credentials) and M5.1b (Playwright, needs Clerk testing tokens). Owner approved the split and the new tool: gitleaks 8.30.1, pinned with its SHA-256 |
 | 2026-12-31 | M5.1a: the secret scan reads the Git history, so a finding in a pushed commit stays. One fake CI placeholder was reviewed and listed by fingerprint in `.gitleaksignore`. The scan does not cover uncommitted files, because `.env.local` holds real keys and is gitignored |
+| 2026-12-31 | M5.1b: `@clerk/testing` 2.3.22 added (owner approved). Sign-in uses a one-time ticket for the demo email, so no test password exists. CI runs only the public tests (option a): they need no Convex or Clerk, on a build with a well-formed `pk_live_` fake key made at run time, because Clerk's middleware rejects a malformed key and redirects on a `pk_test_` one. Authenticated flows stay local, and skip with a reason when keys or emails are missing |
 
 ## Owner setup checklist
 
@@ -74,4 +75,5 @@ Things only the owner can do: accounts, secrets, console clicks.
 - [x] **Clerk application** `LendLoop` created, with the Convex integration activated. Keys go in `.env.local`, and the issuer goes in `.env.convex`, loaded with `npm run setup:convex-env` (see README "Local setup").
 - [x] **Docker** running locally (used by M1.2). Create the Compose `.env` as described in the README.
 - [x] Create three demo users in the Clerk dev instance (lender, borrower, admin), to test `/slice` (README "Try the vertical slice").
+- [ ] **Browser tests (M5.1b):** add `E2E_LENDER_EMAIL`, `E2E_BORROWER_EMAIL`, `E2E_ADMIN_EMAIL` to `.env.local` (Clerk dev demo users), then `npm run test:e2e` with `npm run dev` running (README "End-to-end tests").
 - [ ] Connect n8n (M4.2, and M4.3 for Workflow B and the error workflow): add `LENDLOOP_TO_N8N_SECRET` and `N8N_REQUEST_EVENTS_WEBHOOK_URL` to `.env.convex`, run `npm run setup:convex-env`, then `node scripts/setup-n8n.mjs` (README "Automation stack", steps 3–4). Re-run the script after merging M4.3 so n8n gets the new workflows.
