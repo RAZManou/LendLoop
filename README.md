@@ -109,6 +109,7 @@ Stop with `docker compose down`. Add `-v` to also delete the n8n data volume.
 | Type check | `npm run typecheck` |
 | Unit + Convex tests | `npm test` |
 | Production build | `npm run build` |
+| Secret scan of the Git history | `npm run scan:secrets` |
 
 ### Environment variables
 
