@@ -5,8 +5,8 @@
 
 ## Current status
 
-- **Current milestone:** M7 (design) is done: M7.1 (PR #21), M7.2 (PR #22) and M7.3 (admin design and final pass, PR #23) are merged. Every planned work item is done.
-- **Next step:** run `/mnext` to pick an optional follow-up: the `ws` advisories (a `convex` dependency item), a CSP `script-src` with nonces, rate limiting, README screenshots (option b of M7.3), or the optional activity timeline O1.
+- **Current milestone:** M7 (design), reopened after owner feedback ("too basic, not modern"). M7.1–M7.3 (PRs #21–#23) and M7.4 (design system v2, PR #24) are merged. M7.5 is to do.
+- **Next step:** run `/mnext`. It will propose **M7.5** (apply v2 to the remaining screens and make loan and listing cards clickable as a whole). Optional follow-ups after that: the `ws` advisories (a `convex` dependency item), a CSP `script-src` with nonces, rate limiting, README screenshots, or the optional activity timeline O1.
 - **Waiting on the owner:** follow the README in a fresh directory with your Clerk keys (the one check that was not run), and follow `docs/demo-script.md` by hand. That hand test also closes the UX item of the acceptance checklist (validation messages are the part not re-checked in M7.3).
 
 ## Work items
@@ -38,6 +38,8 @@ Milestones from `docs/implementation-plan.md` §8, split into PR-sized items.
 | M7.1 | Design foundation: color, type and spacing tokens, logo and favicon, new header and footer, landing page with a hero and a short "how it works" for new visitors, shared UI pieces (buttons, cards, badges, empty states) with hover and focus animations | M6.1 | ✅ Done | [PR #21](https://github.com/RAZManou/LendLoop/pull/21) |
 | M7.2 | Design of the product screens: All tools, tool detail and request form, My listings, My requests, Incoming, Notifications. Icons, cards, status badges, hover animations, and short help texts on every screen and form | M7.1 | ✅ Done | [PR #22](https://github.com/RAZManou/LendLoop/pull/22) |
 | M7.3 | Design of Admin and the final pass: Admin screens, error and loading states, `prefers-reduced-motion`, contrast and keyboard check, mobile layout, performance check (bundle size, images, fonts), README and demo script screenshots or wording updated | M7.2 | ✅ Done | [PR #23](https://github.com/RAZManou/LendLoop/pull/23) |
+| M7.4 | Design system v2 (owner feedback): Plus Jakarta Sans through `next/font`, logo and wordmark, pill tab header with a phone menu, tokens (radii, shadows, gradients), buttons, fields, `Select`, filter chips, badges, tool card covers, wider container, landing page | M7.3 | ✅ Done | [PR #24](https://github.com/RAZManou/LendLoop/pull/24) |
+| M7.5 | Apply v2 to every remaining screen: loan, listing, notification and admin cards; whole-card links with the All tools hover on loan and listing cards (their buttons stay separate); tool page and request form; section headings; error and not-found pages; checks re-run | M7.4 | ⏳ To do | |
 
 ### M7 — Design (added 2026-12-31, after the original plan)
 
@@ -89,6 +91,8 @@ Rules for the three items:
 | 2026-12-31 | M6.1: verification run. Passed: lint, typecheck, 506 tests, build, secret scan, both fault-injection checks, 18 browser tests (the authenticated flows ran for the first time), and a clean clone with `npm ci`, lint, typecheck, tests and build. Not run: the full setup in a fresh directory (needs real Clerk keys), and the demo script by hand. Acceptance checklist ticked except UX |
 | 2026-12-31 | M7.1: terracotta (`brand-*`) and sage (`accent-*`) tokens in Tailwind `@theme`, a system font stack (no download, no CSP change), and a hand-drawn SVG logo, favicon and icon set. No new library. Cards are class strings in `components/ui/styles.ts` rather than a component, like the buttons. The "Available" and "Approved" badges moved from green to sage (icon and word kept) |
 | 2026-12-31 | M7.3: wording only in the README and demo script, no screenshots (option a; screenshots can be their own item). All loans reuses `LoanCard` with an `admin` view. A root `app/not-found.tsx` replaces Next.js's default 404. Clerk's user menu button had no keyboard focus ring: its unlayered CSS beats Tailwind's layered utilities, so the ring uses the `!` modifier through `appearance.elements` (re-check on a Clerk upgrade) |
+| 2026-12-31 | Owner feedback after M7.3: the design is too basic. Design v2 split into M7.4 (building blocks) and M7.5 (screens). Owner chose: Plus Jakarta Sans through the built-in `next/font` (no new package; files fetched at build time and self-hosted, so the build needs network), keep terracotta and sage, and a menu button on phones |
+| 2026-12-31 | M7.4: filter chips got category icons, not the proposed counts (counts would need a second unfiltered subscription or a backend change, and would be wrong past the 100-tool limit). `body` has `word-spacing: 0.06em` because the font's spaces are narrow. PR screenshots could not be attached (`gh` cannot upload images), so they stayed local |
 
 ## Owner setup checklist
 

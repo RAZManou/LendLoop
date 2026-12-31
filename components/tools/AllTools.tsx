@@ -5,16 +5,22 @@ import Link from "next/link";
 import { useState } from "react";
 import { ToolCard } from "@/components/tools/ToolCard";
 import { EmptyMessage, LoadingMessage } from "@/components/ui/StateMessage";
-import { hintClass, linkClass, secondaryButtonClass } from "@/components/ui/styles";
+import { CATEGORY_ICONS } from "@/components/ui/CategoryIcon";
+import { Icon, type IconName } from "@/components/ui/Icon";
+import { chipClass, hintClass, linkClass, secondaryButtonClass } from "@/components/ui/styles";
 import { api } from "@/convex/_generated/api";
 import { CATEGORY_LABELS, type ToolCategory } from "@/lib/categories";
 
 const ALL = "all";
 type Filter = ToolCategory | typeof ALL;
 
-const FILTERS: { value: Filter; label: string }[] = [
-  { value: ALL, label: "All categories" },
-  ...(Object.keys(CATEGORY_LABELS) as ToolCategory[]).map((key) => ({ value: key, label: CATEGORY_LABELS[key] })),
+const FILTERS: { value: Filter; label: string; icon: IconName }[] = [
+  { value: ALL, label: "All categories", icon: "grid" },
+  ...(Object.keys(CATEGORY_LABELS) as ToolCategory[]).map((key) => ({
+    value: key,
+    label: CATEGORY_LABELS[key],
+    icon: CATEGORY_ICONS[key],
+  })),
 ];
 
 export function AllTools() {
@@ -26,14 +32,11 @@ export function AllTools() {
     <>
       {/* Real radio buttons drawn as chips: the arrow keys move between them
           and screen readers announce "1 of 8", with no script of our own. */}
-      <fieldset className="mb-6">
-        <legend className="mb-2 text-sm font-medium text-stone-800">Category</legend>
+      <fieldset className="mb-8">
+        <legend className="mb-3 text-sm font-semibold text-stone-800">Category</legend>
         <div className="flex flex-wrap gap-2">
           {FILTERS.map((filter) => (
-            <label
-              key={filter.value}
-              className="cursor-pointer rounded-full border border-stone-300 bg-white px-3 py-1 text-sm text-stone-700 transition-colors duration-150 hover:border-stone-400 hover:bg-stone-100 has-checked:border-brand-700 has-checked:bg-brand-700 has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-700"
-            >
+            <label key={filter.value} className={chipClass}>
               <input
                 type="radio"
                 name="category"
@@ -42,6 +45,7 @@ export function AllTools() {
                 onChange={() => setCategory(filter.value)}
                 className="sr-only"
               />
+              <Icon name={filter.icon} className="size-4" />
               {filter.label}
             </label>
           ))}
@@ -77,10 +81,10 @@ export function AllTools() {
         )
       ) : (
         <>
-          <p aria-live="polite" className="mb-3 text-sm text-stone-600">
+          <p aria-live="polite" className="mb-4 text-sm font-medium text-stone-600">
             {tools.length} {tools.length === 1 ? "tool" : "tools"}
           </p>
-          <ul className="grid gap-3 sm:grid-cols-2">
+          <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {tools.map((tool) => (
               <ToolCard key={tool._id} tool={tool} />
             ))}

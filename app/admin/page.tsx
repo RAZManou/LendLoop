@@ -6,7 +6,7 @@ import { AdminListings } from "@/components/admin/AdminListings";
 import { AdminLoans } from "@/components/admin/AdminLoans";
 import { AdminUsers } from "@/components/admin/AdminUsers";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { linkClass } from "@/components/ui/styles";
+import { containerClass, linkClass } from "@/components/ui/styles";
 
 export const metadata: Metadata = { title: "Admin · LendLoop" };
 
@@ -20,7 +20,7 @@ const SECTIONS = [
 
 export default function AdminPage() {
   return (
-    <main id="main" className="mx-auto max-w-4xl px-4 py-10">
+    <main id="main" className={`${containerClass} py-10 sm:py-14`}>
       <PageHeader icon="key" title="Admin">
         Moderate the platform: see every loan, remove a listing, mark trusted lenders, and replay failed automation events.
       </PageHeader>

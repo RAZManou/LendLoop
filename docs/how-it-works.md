@@ -27,6 +27,7 @@ This document explains, in plain language and in detail, **how every piece of Le
    - [8g. The look: design tokens and shared UI pieces](#8g-the-look-design-tokens-and-shared-ui-pieces)
    - [8h. The product screens' design](#8h-the-product-screens-design)
    - [8i. The admin design and the final pass](#8i-the-admin-design-and-the-final-pass)
+   - [8j. Design v2: font, header, logo and cards](#8j-design-v2-font-header-logo-and-cards)
 9. [Automation part 1: the outbox](#9-automation-part-1-the-outbox)
 10. [Automation part 2: signing requests (HMAC v1)](#10-automation-part-2-signing-requests-hmac-v1)
 11. [Workflow A: request notifications, step by step](#11-workflow-a-request-notifications-step-by-step)
@@ -494,7 +495,7 @@ M7 changes only the frontend. No Convex function, schema or automation contract 
   - The neutrals are still Tailwind's stone scale.
   - There are also a large heading size (`text-display`), a card radius and two card shadows.
 - **Contrast.** The text color pairs were checked against WCAG AA (at least 4.5:1). For example, white on `brand-700` is 6.4:1. The ratios are in a comment next to the tokens.
-- **No new library.** The font is the operating system's own (a system font stack), so nothing is downloaded and the CSP needs no change. The logo (`components/ui/Logo.tsx`), the favicon (`app/icon.svg`, which Next.js links automatically) and the icons (`components/ui/Icon.tsx`) are hand-drawn inline SVG. Icons are always `aria-hidden`, because the text next to them already says what they mean.
+- **No new library.** In M7.1 the font was the operating system's own (a system font stack). Since M7.4 it is Plus Jakarta Sans, self-hosted through Next.js's built-in `next/font` (§8j), still with no new package and no CSP change. The logo (`components/ui/Logo.tsx`), the favicon (`app/icon.svg`, which Next.js links automatically) and the icons (`components/ui/Icon.tsx`) are hand-drawn inline SVG. Icons are always `aria-hidden`, because the text next to them already says what they mean.
 - **Shared pieces** (`components/ui/`):
   - `styles.ts` holds the class strings for buttons, fields, links, cards, interactive cards and badges. Every screen then looks and focuses the same way, and a change in one place changes every screen.
   - `StateMessage.tsx` holds the loading, empty and error messages. `EmptyMessage` takes an optional `action` (the next step, for example a link), which M7.2 uses on the product screens.
@@ -560,7 +561,64 @@ M7.3 redesigns the admin page and the error screens, then checks the whole app. 
 - **Keyboard.** A script pressed Tab through `/admin` and recorded each stop and its outline: skip link, logo, nav, user menu, the four jump links, the filter, then each card's link and button, in reading order. Every stop shows a 2px outline.
 - **Reduced motion.** With `prefers-reduced-motion: reduce` emulated, a tool card's transition is 0.00001 s instead of 0.2 s.
 - **Contrast.** The text and background pairs were computed from Tailwind's oklch values and our tokens. All pass WCAG AA (4.5:1). The lowest is `stone-500` on the page background, at 4.6:1. The one lighter color (`stone-400`) is a decorative arrow icon, which is hidden from screen readers.
-- **Performance.** All client JavaScript is about 293 KiB gzipped, mostly React, Clerk and Convex. The admin screen's own code is about 7 KiB gzipped. CSS is about 6 KiB gzipped. Nothing else is downloaded: the font is the system's own, and the only image is the SVG favicon.
+- **Performance** (as measured in M7.3, before the font of §8j). All client JavaScript is about 293 KiB gzipped, mostly React, Clerk and Convex. The admin screen's own code is about 7 KiB gzipped. CSS is about 6 KiB gzipped. Nothing else is downloaded: the font is the system's own, and the only image is the SVG favicon.
+
+## 8j. Design v2: font, header, logo and cards
+
+`🧪 Implemented & tested` (M7.4). The browser tests pass without a change. The rest was checked with screenshots and short Playwright scripts that were not kept (see "How it was checked" below).
+
+M7.4 makes the look more modern. It changes only the frontend: no Convex function, schema or contract, and no new npm package. M7.5 applies the same pieces to the remaining screens.
+
+**Font**
+
+- **Plus Jakarta Sans**, loaded in `app/layout.tsx` with `next/font/google`, which is part of Next.js.
+  - The font files are downloaded **at build time** and served from our own domain. The browser never calls Google, and the CSP needs no change (it sets no `font-src`).
+  - The build therefore needs network access once (CI has it).
+  - `next/font` sets a CSS variable (`--font-jakarta`) on `<html>`. The `--font-sans` token points at it, in an `@theme inline` block because its value is a variable. The system font stack stays as the fallback while the file loads.
+  - Only the Latin file (about 27 KiB) is downloaded for English text. The other subsets load only if a page uses their characters (`unicode-range`).
+- **Word spacing.** The font's spaces are narrow, and browsers that round glyph widths to whole pixels made small text look glued together ("Signin"). `body` gets `word-spacing: 0.06em`. Browsers reset that property on buttons, inputs and selects, and Tailwind's base styles do not re-inherit it, so `globals.css` sets `word-spacing: inherit` on them.
+
+**Tokens and shared class strings** (`app/globals.css`, `components/ui/styles.ts`)
+
+- Larger radii (`rounded-card` is 1.25rem), two-layer shadows, and a hover shadow tinted with terracotta, so a lifted card glows a little. A soft terracotta glow sits behind the top of every page.
+- **One width for everything:** `containerClass` (`max-w-6xl`) is used by the header, the footer and every page, so the tool grid can show three columns.
+- **Buttons:** primary is a gradient from `brand-600` to `brand-700` (white text passes AA on both: 5.0:1 and 6.4:1). New `ghostButtonClass` for quiet actions such as the menu button.
+- **Fields:** taller, rounder, and on focus the border turns `brand-600` with a soft 4px glow. The border change means the focus does not rely on the glow alone. `aria-invalid` turns the border red.
+- **`Select`** (`components/ui/Select.tsx`) is a native `<select>` with the browser's arrow hidden (`appearance-none`) and our chevron drawn on top. Being native, it keeps keyboard use, screen readers and phone pickers.
+- **Filter chips** (`chipClass`) carry the category icon. The checked chip is filled dark, not just recolored.
+- `sectionTitleClass` and `sectionHelpClass` give every block heading the same look (used by the landing page now, and the other screens in M7.5).
+
+**Logo and header**
+
+- **The logo** (`components/ui/Logo.tsx`) is the same two-arrow mark on a gradient tile. The tile is a CSS gradient on a `<span>`, not an SVG gradient: an SVG gradient needs an `id`, and two logos on one page (header and footer) would share it. The wordmark is "Lend" in ink and "Loop" in `brand-700`. The favicon (`app/icon.svg`) draws the same mark.
+- **Desktop (from `lg`):** the tabs sit in a pill-shaped bar, each with the icon of its screen's `PageHeader`. The current tab is a raised white pill with `aria-current="page"`: a change of shape, not only of color. "Hi, name" shows from `xl`, where there is room.
+- **Phones and tablets (below `lg`):** six tabs would wrap onto several rows, so they move into a panel under the header.
+  - The **Main menu** button has `aria-expanded` and `aria-controls`.
+  - Esc closes the panel and puts the focus back on the button, and following a link closes it.
+  - The current item has a terracotta bar on its left as well as its color.
+- Both navs are named "Main", and only one is ever visible (the other is `display: none` or not rendered), so the browser tests still find exactly one.
+- `CurrentUser` is hidden with CSS on small screens, never unmounted, because it creates the user's row after sign-in.
+
+**Cards and badges**
+
+- **Tool cards have a cover** (`CategoryCover` in `components/ui/CategoryIcon.tsx`): a tinted, dotted panel with the category icon on a frosted tile, like a product photo. Each category has its own soft tint, also used by `CategoryIcon`. The tints are decoration only: the category is always written.
+- The whole card is still one link (the `::after` trick of §8h). On hover it lifts, its edge turns terracotta, the icon tile tilts and the arrow fills. All of that movement is `motion-safe:`.
+- **Availability badges** use a colored dot before the word, and "Available" pulses softly (`motion-safe:` only). The word is still there, so the state never relies on color alone.
+- The landing page's tool cards use the same cover but do not lift, because a visitor cannot open a tool. Only clickable cards lift.
+
+**The landing page**
+
+- A two-column hero: the text and calls to action, three short promises with check marks, and a tilted stack of preview cards (a tool card, an approved request, a notification). The preview is made-up content and pure decoration: `aria-hidden`, and hidden on phones.
+- "How it works" has numbered cards with a gradient icon tile. The big number is decoration: the ordered list already gives the step.
+- A closing call-to-action band for visitors ("Got a drill gathering dust?"). Its paragraph is `brand-100` on `brand-700` and darker (5.4:1 or more).
+
+**How it was checked**
+
+- **Mobile:** every screen measured at 375 px wide, none scrolls sideways. The menu was opened, used and closed by script.
+- **Keyboard:** Tab through the header and the chips. Every stop shows an outline. The chips show it on their label, and tool cards on the whole card.
+- **Reduced motion:** a card's transition drops from 0.2 s to 0.00001 s.
+- **Contrast:** every new text pair computed against WCAG AA (lowest: `stone-500` category labels on white, 4.8:1).
+- **Size:** client JavaScript unchanged at about 290 KiB gzipped. CSS went from about 6 to 9 KiB gzipped. Add the 27 KiB font file.
 
 ---
 

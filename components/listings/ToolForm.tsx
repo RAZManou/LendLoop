@@ -3,6 +3,7 @@
 import { useId, useState, type FormEvent } from "react";
 import { ResultMessage } from "@/components/ui/StateMessage";
 import { buttonClass, fieldClass, hintClass, labelClass, secondaryButtonClass } from "@/components/ui/styles";
+import { Select } from "@/components/ui/Select";
 import { CATEGORY_LABELS, CONDITION_LABELS, type ToolCategory, type ToolCondition } from "@/lib/categories";
 import { describeToolProblem } from "@/lib/toolForm";
 import { useAction } from "@/lib/useAction";
@@ -84,23 +85,23 @@ export function ToolForm({
       <div className="flex flex-wrap gap-4">
         <label className={labelClass}>
           Category
-          <select value={values.category} onChange={(e) => set("category", e.target.value as ToolCategory)} className={fieldClass}>
+          <Select value={values.category} onChange={(e) => set("category", e.target.value as ToolCategory)}>
             {(Object.keys(CATEGORY_LABELS) as ToolCategory[]).map((key) => (
               <option key={key} value={key}>
                 {CATEGORY_LABELS[key]}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className={labelClass}>
           Condition
-          <select value={values.condition} onChange={(e) => set("condition", e.target.value as ToolCondition)} className={fieldClass}>
+          <Select value={values.condition} onChange={(e) => set("condition", e.target.value as ToolCondition)}>
             {(Object.keys(CONDITION_LABELS) as ToolCondition[]).map((key) => (
               <option key={key} value={key}>
                 {CONDITION_LABELS[key]}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
       </div>
       <div className="grid gap-1">

@@ -4,7 +4,8 @@ import { useQuery } from "convex/react";
 import { useState } from "react";
 import { LoanCard } from "@/components/loans/LoanCard";
 import { EmptyMessage, LoadingMessage } from "@/components/ui/StateMessage";
-import { fieldClass, labelClass, secondaryButtonClass } from "@/components/ui/styles";
+import { labelClass, secondaryButtonClass } from "@/components/ui/styles";
+import { Select } from "@/components/ui/Select";
 import { api } from "@/convex/_generated/api";
 
 const ALL = "all";
@@ -26,13 +27,13 @@ export function AdminLoans() {
       </p>
       <label className={`mb-4 max-w-xs ${labelClass}`}>
         Status
-        <select value={status} onChange={(event) => setStatus(event.target.value as Filter)} className={fieldClass}>
+        <Select value={status} onChange={(event) => setStatus(event.target.value as Filter)}>
           <option value={ALL}>All statuses</option>
           <option value="pending">Pending</option>
           <option value="approved">Approved</option>
           <option value="declined">Declined</option>
           <option value="returned">Returned</option>
-        </select>
+        </Select>
       </label>
       {loans === undefined ? (
         <LoadingMessage>Loading loans…</LoadingMessage>

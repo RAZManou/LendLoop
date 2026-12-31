@@ -2,7 +2,7 @@
 
 import { useQuery } from "convex/react";
 import { AvailabilityBadge } from "@/components/ui/AvailabilityBadge";
-import { CategoryIcon } from "@/components/ui/CategoryIcon";
+import { CategoryCover } from "@/components/ui/CategoryIcon";
 import { EmptyMessage, LoadingMessage } from "@/components/ui/StateMessage";
 import { cardClass } from "@/components/ui/styles";
 import { api } from "@/convex/_generated/api";
@@ -18,17 +18,19 @@ export function PublicToolList() {
     return <EmptyMessage>No tools are listed yet. Check back soon.</EmptyMessage>;
   }
   return (
-    <ul className="grid gap-3 sm:grid-cols-2">
+    <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
       {tools.map((tool, index) => (
         // The public projection has no ID on purpose, so the index is the key.
-        <li key={index} className={`${cardClass} flex items-start gap-3 p-4`}>
-          <CategoryIcon category={tool.category} />
-          <div className="min-w-0 flex-1">
-            <p className="font-medium text-stone-900">{tool.name}</p>
-            <p className="text-sm text-stone-600">{CATEGORY_LABELS[tool.category]}</p>
-          </div>
+        // Not a link: a visitor must sign in to open a tool, so the card does not lift.
+        <li key={index} className={`${cardClass} overflow-hidden`}>
           {/* The query returns only tools that are free today. */}
-          <AvailabilityBadge availability={{ state: "available" }} />
+          <CategoryCover category={tool.category}>
+            <AvailabilityBadge availability={{ state: "available" }} />
+          </CategoryCover>
+          <div className="p-5">
+            <p className="text-xs font-semibold uppercase tracking-wider text-stone-500">{CATEGORY_LABELS[tool.category]}</p>
+            <p className="mt-1 text-lg font-bold tracking-tight text-stone-900">{tool.name}</p>
+          </div>
         </li>
       ))}
     </ul>

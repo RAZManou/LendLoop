@@ -5,13 +5,13 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 // visitor knows where they are.
 export function PageHeader({ icon, title, children }: { icon: IconName; title: string; children: ReactNode }) {
   return (
-    <div className="mb-8 flex items-start gap-4">
-      <span className="hidden rounded-xl bg-brand-50 p-3 text-brand-700 sm:inline-flex">
-        <Icon name={icon} className="size-6" />
+    <div className="mb-10 flex items-start gap-5">
+      <span className="hidden size-14 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-brand-50 to-brand-100 text-brand-700 shadow-xs ring-1 ring-inset ring-brand-200/60 sm:inline-flex">
+        <Icon name={icon} className="size-7" />
       </span>
       <div>
-        <h1 className="text-3xl font-bold tracking-tight text-stone-900">{title}</h1>
-        <p className="mt-1 max-w-prose text-stone-600">{children}</p>
+        <h1 className="text-3xl font-extrabold tracking-tight text-stone-900 sm:text-4xl">{title}</h1>
+        <p className="mt-2 max-w-2xl text-base text-stone-600 sm:text-lg">{children}</p>
       </div>
     </div>
   );
