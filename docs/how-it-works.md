@@ -25,6 +25,7 @@ This document explains, in plain language and in detail, **how every piece of Le
    - [8e. My listings, My requests, Incoming, Notifications](#8e-my-listings-my-requests-incoming-notifications)
    - [8f. Admin screens and the accessibility pass](#8f-admin-screens-and-the-accessibility-pass)
    - [8g. The look: design tokens and shared UI pieces](#8g-the-look-design-tokens-and-shared-ui-pieces)
+   - [8h. The product screens' design](#8h-the-product-screens-design)
 9. [Automation part 1: the outbox](#9-automation-part-1-the-outbox)
 10. [Automation part 2: signing requests (HMAC v1)](#10-automation-part-2-signing-requests-hmac-v1)
 11. [Workflow A: request notifications, step by step](#11-workflow-a-request-notifications-step-by-step)
@@ -402,7 +403,7 @@ Result: **exactly one** approval wins. No locks are needed; serializable transac
 
 ## 8d. The product screens: All tools, tool detail, request form
 
-`🧪 Implemented & tested` for the date rules (M3.1, unit tests). The main flows are covered by the browser tests of M5.1b (§15, "Browser tests"), and the rest is checked by hand. My listings, My requests, Incoming and Notifications are in §8e, and the admin screens in §8f.
+`🧪 Implemented & tested` for the date rules (M3.1, unit tests). The main flows are covered by the browser tests of M5.1b (§15, "Browser tests"), and the rest is checked by hand. My listings, My requests, Incoming and Notifications are in §8e, and the admin screens in §8f. The M7.2 redesign of these screens is in §8h.
 
 **The shared pieces**
 
@@ -433,7 +434,7 @@ Result: **exactly one** approval wins. No locks are needed; serializable transac
 
 ## 8e. My listings, My requests, Incoming, Notifications
 
-`🧪 Implemented & tested` for the Convex side (`notifications.listMine` has RBAC tests) and the pure helpers (unit tests). The screens are checked by hand, and the browser tests cover the sign-in gate (§15, "Browser tests").
+`🧪 Implemented & tested` for the Convex side (`notifications.listMine` has RBAC tests) and the pure helpers (unit tests). The screens are checked by hand, and the browser tests cover the sign-in gate (§15, "Browser tests"). Their M7.2 redesign is in §8h.
 
 **One page per screen**, all wrapped in `SignedInGate`: `/listings`, `/requests`, `/incoming`, `/notifications`. Each shows loading, empty and error states. An error that a page does not catch falls to `app/error.tsx`, which shows the safe server message.
 
@@ -455,7 +456,7 @@ Result: **exactly one** approval wins. No locks are needed; serializable transac
 **Notifications (`/notifications`)**
 
 - `notifications.listMine` returns the caller's rows, newest first (an index on recipient and time, at most 50). The recipient is the caller, never an argument. The projection is only `_id`, kind, message and time: no recipient, loan or idempotency key.
-- Nothing writes notifications yet. n8n will do it through a signed endpoint in M4, so until then the page shows its empty state. The tests insert rows directly to prove each user sees only their own.
+- n8n writes the rows through a signed endpoint (Workflow A in §11, Workflow B in §12). Without n8n connected the page shows its empty state. The tests insert rows directly to prove each user sees only their own.
 
 ---
 
@@ -506,6 +507,23 @@ M7 changes only the frontend. No Convex function, schema or automation contract 
   - Hover and focus changes are short transitions (150–300 ms).
   - Anything that moves (a card lifting, the logo turning, the arrow sliding) uses Tailwind's `motion-safe:` variant, so it never runs when the operating system asks for reduced motion.
   - As a safety net, a `prefers-reduced-motion` rule in `globals.css` makes every remaining transition and animation instant.
+
+## 8h. The product screens' design
+
+`🧪 Implemented & tested` (M7.2). The browser tests pass on the new screens without a change, because no label, role or button name they look for changed. The layout was checked from screenshots, at desktop and phone widths.
+
+M7.2 redesigns All tools, the tool page and its request form, My listings, My requests, Incoming and Notifications. It changes only the frontend: no Convex function, schema or contract.
+
+- **Every screen says what it is for.** `PageHeader` (`components/ui/PageHeader.tsx`) shows the title, an icon and one line about the screen. Every form and every list block (for example "Needs your answer" or "Lent out") has a short help text under its heading.
+- **Every empty state says what to do next.** It uses the `action` slot of `EmptyMessage`. For example, an empty My requests links to All tools, and an empty category offers "Show all categories".
+- **A category icon instead of a photo.** Photo upload is out of scope, so `CategoryIcon` draws one icon per category (a drill for power tools, a tent for camping, and so on). The category name is always written next to it. The icons are new paths in `Icon.tsx`, so there is still no icon library.
+- **Tool cards are one big link.** The tool name is the only link in the card. Its `::after` pseudo-element covers the whole card, so clicking anywhere on the card opens the tool, and a screen reader still hears just the tool name. The card lifts on hover (`motion-safe:` only) and shows the focus ring of the link inside it.
+- **The category filter is real radio buttons drawn as chips.** The inputs are visually hidden (`sr-only`) and the labels are styled with Tailwind's `has-checked:` and `has-focus-visible:` variants. The browser then gives arrow-key navigation and "1 of 8" announcements for free, with no script of our own.
+- **Who lends and whether they are trusted.** `OwnerLine` shows "Lent by …" or "Your tool", plus the `TrustedBadge` when an admin has marked the lender as trusted. The All tools help text explains the badge, instead of a tooltip that touch screens never show.
+- **The tool page** puts the tool in a header card. The request form sits in its own card next to the description and the booked dates (one column on phones). The form starts with a hint that spells out the rules from `convex/lib/loanRules.ts` (at most 30 days, starting within 180 days). The hint is linked to the date fields with `aria-describedby`, so it is not part of their labels.
+- **Loan cards** show who, the dates and the length in days (`lengthInDays`, the same rule the server uses). An overdue loan gets a line that says what to do: the borrower is asked to bring the tool back, and the lender to confirm the return once it is back. The lender's buttons carry icons too.
+- **Form hints and results.** Field hints sit outside the `<label>` and are linked with `aria-describedby`, so a field's accessible name stays its label alone. `ToolForm` builds its IDs with `useId`, because the "list" form and an "edit" form can be on the page at once. Successes and failures now use one `ResultMessage` (a `status` or an `alert`, with an icon), instead of ✓ and ✕ characters.
+- **Not by color alone, still.** Status badges keep their word and icon. The selected chip is filled, not just colored. The notification kinds keep their label next to their icon.
 
 ---
 

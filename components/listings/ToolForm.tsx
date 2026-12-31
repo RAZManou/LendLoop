@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { buttonClass, fieldClass, secondaryButtonClass } from "@/components/ui/styles";
+import { useId, useState, type FormEvent } from "react";
+import { ResultMessage } from "@/components/ui/StateMessage";
+import { buttonClass, fieldClass, hintClass, labelClass, secondaryButtonClass } from "@/components/ui/styles";
 import { CATEGORY_LABELS, CONDITION_LABELS, type ToolCategory, type ToolCondition } from "@/lib/categories";
 import { describeToolProblem } from "@/lib/toolForm";
 import { useAction } from "@/lib/useAction";
@@ -34,10 +35,13 @@ export function ToolForm({
   const [values, setValues] = useState<ToolValues>(initial);
   const [done, setDone] = useState(false);
   const { run, pending, error } = useAction();
+  // The page shows the "list" form and any "edit" form at once, so every ID
+  // must be unique.
+  const id = useId();
   const problem = describeToolProblem(values.name, values.description);
   const touched = values.name !== "" || values.description !== "";
   const showProblem = touched && problem !== null;
-  const describedBy = showProblem ? "tool-problem" : undefined;
+  const problemId = showProblem ? ` ${id}-problem` : "";
 
   function set<K extends keyof ToolValues>(key: K, value: ToolValues[K]) {
     setDone(false);
@@ -60,20 +64,25 @@ export function ToolForm({
 
   return (
     <form onSubmit={submit} noValidate className="grid max-w-xl gap-4">
-      <label className="flex flex-col gap-1 text-sm font-medium">
-        Name
-        <input
-          required
-          maxLength={TOOL_NAME_MAX}
-          value={values.name}
-          onChange={(e) => set("name", e.target.value)}
-          aria-invalid={showProblem}
-          aria-describedby={describedBy}
-          className={fieldClass}
-        />
-      </label>
+      <div className="grid gap-1">
+        <label className={labelClass}>
+          Name
+          <input
+            required
+            maxLength={TOOL_NAME_MAX}
+            value={values.name}
+            onChange={(e) => set("name", e.target.value)}
+            aria-invalid={showProblem}
+            aria-describedby={`${id}-name-hint${problemId}`}
+            className={fieldClass}
+          />
+        </label>
+        <p id={`${id}-name-hint`} className={hintClass}>
+          A short name neighbors will recognize, like &ldquo;Cordless drill&rdquo; or &ldquo;Camping tent for 4&rdquo;.
+        </p>
+      </div>
       <div className="flex flex-wrap gap-4">
-        <label className="flex flex-col gap-1 text-sm font-medium">
+        <label className={labelClass}>
           Category
           <select value={values.category} onChange={(e) => set("category", e.target.value as ToolCategory)} className={fieldClass}>
             {(Object.keys(CATEGORY_LABELS) as ToolCategory[]).map((key) => (
@@ -83,7 +92,7 @@ export function ToolForm({
             ))}
           </select>
         </label>
-        <label className="flex flex-col gap-1 text-sm font-medium">
+        <label className={labelClass}>
           Condition
           <select value={values.condition} onChange={(e) => set("condition", e.target.value as ToolCondition)} className={fieldClass}>
             {(Object.keys(CONDITION_LABELS) as ToolCondition[]).map((key) => (
@@ -94,22 +103,27 @@ export function ToolForm({
           </select>
         </label>
       </div>
-      <label className="flex flex-col gap-1 text-sm font-medium">
-        Description (optional)
-        <textarea
-          rows={3}
-          value={values.description}
-          onChange={(e) => set("description", e.target.value)}
-          aria-describedby={describedBy}
-          className={fieldClass}
-        />
-        <span className="text-xs font-normal text-stone-500">
-          {values.description.length} / {TOOL_DESCRIPTION_MAX}
-        </span>
-      </label>
+      <div className="grid gap-1">
+        <label className={labelClass}>
+          Description (optional)
+          <textarea
+            rows={3}
+            value={values.description}
+            onChange={(e) => set("description", e.target.value)}
+            aria-describedby={`${id}-description-hint${problemId}`}
+            className={fieldClass}
+          />
+        </label>
+        <p id={`${id}-description-hint`} className={`flex justify-between gap-4 ${hintClass}`}>
+          <span>What comes with it, and anything to know before borrowing it.</span>
+          <span>
+            {values.description.length} / {TOOL_DESCRIPTION_MAX}
+          </span>
+        </p>
+      </div>
       {/* Always mounted, so screen readers announce the text when it changes. */}
       <div aria-live="polite" className="min-h-5 text-sm text-red-700">
-        {showProblem && <p id="tool-problem">{problem}</p>}
+        {showProblem && <p id={`${id}-problem`}>{problem}</p>}
       </div>
       <div className="flex flex-wrap gap-3">
         <button type="submit" disabled={pending || problem !== null} className={buttonClass}>
@@ -121,16 +135,8 @@ export function ToolForm({
           </button>
         )}
       </div>
-      {error && (
-        <p role="alert" className="text-sm text-red-700">
-          ✕ {error}
-        </p>
-      )}
-      {done && !error && (
-        <p role="status" className="text-sm text-green-800">
-          ✓ Saved.
-        </p>
-      )}
+      {error && <ResultMessage ok={false}>{error}</ResultMessage>}
+      {done && !error && <ResultMessage ok>Saved.</ResultMessage>}
     </form>
   );
 }

@@ -3,27 +3,32 @@
 import { useMutation } from "convex/react";
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Icon, type IconName } from "@/components/ui/Icon";
+import { ResultMessage } from "@/components/ui/StateMessage";
 import { buttonClass, secondaryButtonClass } from "@/components/ui/styles";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { lenderActionError, type LenderAction } from "@/lib/loanActions";
 import { useAction } from "@/lib/useAction";
 
-const COPY: Record<LenderAction, { button: string; title: string; body: (borrower: string) => string; confirm: string }> = {
+const COPY: Record<LenderAction, { button: string; icon: IconName; title: string; body: (borrower: string) => string; confirm: string }> = {
   approve: {
     button: "Approve",
+    icon: "check",
     title: "Approve this request?",
     body: (borrower) => `${borrower} will be told the tool is theirs for these dates, and nobody else can book them.`,
     confirm: "Approve",
   },
   decline: {
     button: "Decline",
+    icon: "x",
     title: "Decline this request?",
     body: (borrower) => `${borrower} will be told you declined. This cannot be undone.`,
     confirm: "Decline",
   },
   return: {
     button: "Mark returned",
+    icon: "undo",
     title: "Confirm the tool is back?",
     body: () => "The loan will be closed and the tool is free again. This cannot be undone.",
     confirm: "Confirm return",
@@ -66,7 +71,7 @@ export function LoanActions({
   const available: LenderAction[] = status === "pending" ? ["approve", "decline"] : ["return"];
 
   return (
-    <div className="mt-3">
+    <div className="mt-4">
       <div className="flex flex-wrap gap-2">
         {available.map((action) => (
           <button
@@ -74,16 +79,17 @@ export function LoanActions({
             type="button"
             disabled={pending}
             onClick={() => setAsking(action)}
-            className={action === "approve" || action === "return" ? buttonClass : secondaryButtonClass}
+            className={`inline-flex items-center gap-1.5 ${action === "decline" ? secondaryButtonClass : buttonClass}`}
           >
+            <Icon name={COPY[action].icon} className="size-4" />
             {pending ? "Working…" : COPY[action].button}
           </button>
         ))}
       </div>
       {error && (
-        <p role="alert" className="mt-2 text-sm text-red-700">
-          ✕ {error}
-        </p>
+        <div className="mt-2">
+          <ResultMessage ok={false}>{error}</ResultMessage>
+        </div>
       )}
       <ConfirmDialog
         open={asking !== null}

@@ -5,8 +5,11 @@ import Link from "next/link";
 import { useState } from "react";
 import { ToolForm } from "@/components/listings/ToolForm";
 import { AvailabilityBadge } from "@/components/ui/AvailabilityBadge";
+import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { secondaryButtonClass } from "@/components/ui/styles";
+import { Icon } from "@/components/ui/Icon";
+import { ResultMessage } from "@/components/ui/StateMessage";
+import { badgeClass, cardClass, secondaryButtonClass } from "@/components/ui/styles";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { CATEGORY_LABELS, CONDITION_LABELS, type ToolCategory, type ToolCondition } from "@/lib/categories";
@@ -31,28 +34,34 @@ export function ListingRow({ tool }: { tool: Listing }) {
   const archived = tool.status === "archived";
 
   return (
-    <li className="rounded-lg border border-stone-200 bg-white p-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <h3 className="font-medium">
-          <Link href={`/tools/${tool._id}`} className="hover:underline">
-            {tool.name}
-          </Link>
-        </h3>
-        {archived ? (
-          <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2.5 py-0.5 text-sm font-medium text-stone-800 ring-1 ring-inset ring-stone-300">
-            <span aria-hidden="true">🗄</span>
-            Archived
-          </span>
-        ) : (
-          <AvailabilityBadge availability={tool.availability} />
-        )}
+    <li className={`${cardClass} p-4 ${archived ? "border-dashed" : ""}`}>
+      <div className="flex gap-4">
+        <CategoryIcon category={tool.category} />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <h3 className="font-semibold text-stone-900">
+              <Link href={`/tools/${tool._id}`} className="hover:underline focus-visible:outline-2 focus-visible:outline-brand-700">
+                {tool.name}
+              </Link>
+            </h3>
+            {archived ? (
+              <span className={`${badgeClass} bg-stone-100 text-stone-800 ring-stone-300`}>
+                <Icon name="archive" className="size-3.5" />
+                Archived
+              </span>
+            ) : (
+              <AvailabilityBadge availability={tool.availability} />
+            )}
+          </div>
+          <p className="mt-1 text-sm text-stone-600">
+            {CATEGORY_LABELS[tool.category]} · Condition: {CONDITION_LABELS[tool.condition]}
+          </p>
+          {archived && <p className="mt-1 text-sm text-stone-600">Hidden from All tools. Past loans still show it.</p>}
+        </div>
       </div>
-      <p className="mt-1 text-sm text-stone-600">
-        {CATEGORY_LABELS[tool.category]} · Condition: {CONDITION_LABELS[tool.condition]}
-      </p>
 
       {editing ? (
-        <div className="mt-4">
+        <div className="mt-4 border-t border-stone-200 pt-4">
           <ToolForm
             initial={{ name: tool.name, category: tool.category, condition: tool.condition, description: tool.description }}
             submitLabel="Save changes"
@@ -65,20 +74,27 @@ export function ListingRow({ tool }: { tool: Listing }) {
         </div>
       ) : (
         !archived && (
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" onClick={() => setEditing(true)} className={secondaryButtonClass}>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button type="button" onClick={() => setEditing(true)} className={`inline-flex items-center gap-1.5 ${secondaryButtonClass}`}>
+              <Icon name="pencil" className="size-4" />
               Edit
             </button>
-            <button type="button" disabled={pending} onClick={() => setConfirming(true)} className={secondaryButtonClass}>
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => setConfirming(true)}
+              className={`inline-flex items-center gap-1.5 ${secondaryButtonClass}`}
+            >
+              <Icon name="archive" className="size-4" />
               {pending ? "Archiving…" : "Archive"}
             </button>
           </div>
         )
       )}
       {error && (
-        <p role="alert" className="mt-2 text-sm text-red-700">
-          ✕ {error}
-        </p>
+        <div className="mt-2">
+          <ResultMessage ok={false}>{error}</ResultMessage>
+        </div>
       )}
       <ConfirmDialog
         open={confirming}

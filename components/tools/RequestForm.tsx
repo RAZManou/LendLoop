@@ -3,10 +3,12 @@
 import { useMutation } from "convex/react";
 import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
-import { buttonClass, fieldClass } from "@/components/ui/styles";
+import { Icon } from "@/components/ui/Icon";
+import { ResultMessage } from "@/components/ui/StateMessage";
+import { buttonClass, fieldClass, hintClass, labelClass, linkClass } from "@/components/ui/styles";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { overlaps } from "@/convex/lib/loanRules";
+import { LOAN_MAX_ADVANCE_DAYS, LOAN_MAX_DAYS, overlaps } from "@/convex/lib/loanRules";
 import { errorCode, errorMessage } from "@/lib/errorMessage";
 import { browserToday, describeDateProblem, formatDate } from "@/lib/loanForm";
 
@@ -66,16 +68,20 @@ export function RequestForm({
 
   const touched = startDate !== "" || endDate !== "";
   const showProblem = touched && problem !== null;
-  const describedBy = showProblem ? "request-problem" : undefined;
+  const describedBy = showProblem ? "request-hint request-problem" : "request-hint";
 
   return (
-    <form onSubmit={onSubmit} noValidate className="grid max-w-md gap-4">
+    <form onSubmit={onSubmit} noValidate className="grid gap-4">
+      <p id="request-hint" className={hintClass}>
+        Pick the first and the last day you need it. A loan lasts up to {LOAN_MAX_DAYS} days and starts within{" "}
+        {LOAN_MAX_ADVANCE_DAYS} days. The lender approves or declines, and you get a notification either way.
+      </p>
       <div className="flex flex-wrap gap-4">
-        <label className="flex flex-col gap-1 text-sm font-medium">
+        <label className={labelClass}>
           From
           <input type="date" required min={today} value={startDate} onChange={(e) => setStartDate(e.target.value)} aria-invalid={showProblem} aria-describedby={describedBy} className={fieldClass} />
         </label>
-        <label className="flex flex-col gap-1 text-sm font-medium">
+        <label className={labelClass}>
           To (included)
           <input type="date" required min={startDate || today} value={endDate} onChange={(e) => setEndDate(e.target.value)} aria-invalid={showProblem} aria-describedby={describedBy} className={fieldClass} />
         </label>
@@ -90,18 +96,17 @@ export function RequestForm({
         </button>
       </div>
       {result && (
-        <p role={result.ok ? "status" : "alert"} className={`text-sm ${result.ok ? "text-green-800" : "text-red-700"}`}>
-          {result.ok ? "✓ " : "✕ "}
+        <ResultMessage ok={result.ok}>
           {result.text}
           {result.ok && (
             <>
               {" "}
-              <Link href="/tools" className="underline">
-                Back to all tools
+              <Link href="/requests" className={linkClass}>
+                See it in My requests
               </Link>
             </>
           )}
-        </p>
+        </ResultMessage>
       )}
     </form>
   );
@@ -109,12 +114,18 @@ export function RequestForm({
 
 export function BookedRanges({ ranges }: { ranges: { startDate: string; endDate: string }[] }) {
   if (ranges.length === 0) {
-    return <p className="text-sm text-stone-600">No approved bookings yet. Any dates in the next 180 days are free.</p>;
+    return (
+      <p className="text-sm text-stone-600">No approved bookings yet. Any dates in the next {LOAN_MAX_ADVANCE_DAYS} days are free.</p>
+    );
   }
   return (
-    <ul className="list-disc pl-5 text-sm text-stone-700">
+    <ul className="flex flex-wrap gap-2">
       {ranges.map((range) => (
-        <li key={`${range.startDate}-${range.endDate}`}>
+        <li
+          key={`${range.startDate}-${range.endDate}`}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-sm text-stone-700"
+        >
+          <Icon name="calendar" className="size-4 text-stone-500" />
           {formatDate(range.startDate)} to {formatDate(range.endDate)}
         </li>
       ))}
