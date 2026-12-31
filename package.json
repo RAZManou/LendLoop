@@ -12,6 +12,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "setup:convex-env": "convex env set --force --from-file .env.convex",
     "scan:secrets": "bash scripts/scan-secrets.sh"
   },
@@ -23,7 +24,9 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@clerk/testing": "2.3.22",
     "@edge-runtime/vm": "5.0.0",
+    "@playwright/test": "1.66.1",
     "@tailwindcss/postcss": "4.3.5",
     "@types/node": "22.20.8",
     "@types/react": "19.3.4",

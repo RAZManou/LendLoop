@@ -15,3 +15,7 @@ next-env.d.ts
 
 # Local Convex backend data
 .convex/
+
+# Playwright output
+test-results/
+playwright-report/
