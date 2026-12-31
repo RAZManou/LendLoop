@@ -82,11 +82,11 @@ Each prints `PASS` lines for the cases it proves: tampered, stale and oversized 
 
 ## 8. Admin
 
-1. As `admin-demo`, open **Admin**.
-2. **Listings:** remove a listing. The dialog counts the pending requests, which are declined with the reason `listing_removed`. Approved loans stay, so the lender can still confirm the return.
-3. **Loans:** every loan, with a status filter.
+1. As `admin-demo`, open **Admin**. The links under the title jump to its four blocks, and each block says in one line what it is for.
+2. **All loans:** every loan, with a status filter. It is read-only: only the lender answers a request.
+3. **Listings:** remove a listing. The dialog counts the pending requests, which are declined with the reason `listing_removed`. Approved loans stay, so the lender can still confirm the return.
 4. **Users:** **Make trusted lender** on a user. The badge shows on their tools on **All tools**.
-5. As a plain user, open `/admin`: "You are not allowed to see this page." That message is UX. The real check is that every `admin.*` function refuses a non-admin, which `npm test` proves.
+5. As a plain user, open `/admin`: "You are not allowed to see this page.", with a link back to All tools. That message is UX. The real check is that every `admin.*` function refuses a non-admin, which `npm test` proves.
 
 ## 9. Security proofs, in the terminal
 
