@@ -1,10 +1,11 @@
 "use client";
 
 import { useMutation, useQuery } from "convex/react";
+import type { ReactNode } from "react";
 import { Detail } from "@/components/ui/Detail";
-import { Icon } from "@/components/ui/Icon";
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { EmptyMessage, LoadingMessage, ResultMessage } from "@/components/ui/StateMessage";
-import { badgeClass, cardClass, secondaryButtonClass } from "@/components/ui/styles";
+import { badgeClass, cardClass, secondaryButtonClass, sectionHelpClass, sectionTitleClass } from "@/components/ui/styles";
 import { api } from "@/convex/_generated/api";
 import { formatTimestamp } from "@/lib/loanForm";
 import { useAction } from "@/lib/useAction";
@@ -22,44 +23,44 @@ export function AdminAutomation() {
 
   return (
     <section aria-labelledby="admin-automation">
-      <h2 id="admin-automation" className="text-xl font-semibold">
+      <h2 id="admin-automation" className={sectionTitleClass}>
         Automation
       </h2>
-      <p className="mb-6 mt-1 max-w-prose text-sm text-stone-600">
+      <p className={sectionHelpClass}>
         n8n turns loan events into notifications and sends the daily overdue reminders. When that fails, it shows up here.
       </p>
 
-      <h3 className="font-semibold">Failed events</h3>
-      <p className="mb-3 mt-1 max-w-prose text-sm text-stone-600">
+      <SubHeading icon="loop" title="Failed events">
         An event is listed here after five failed deliveries to n8n. Replaying it sends the same event again, so a
         notification is never created twice.
-      </p>
+      </SubHeading>
       {events === undefined ? (
         <LoadingMessage>Loading failed events…</LoadingMessage>
       ) : events.length === 0 ? (
         <EmptyMessage>No failed events. Every notification was delivered, so there is nothing to replay.</EmptyMessage>
       ) : (
-        <ul className="grid gap-3">
+        <ul className="grid gap-5 lg:grid-cols-2">
           {events.map((event) => (
             <FailedEventItem key={event.eventId} {...event} />
           ))}
         </ul>
       )}
 
-      <h3 className="mt-8 font-semibold">n8n workflow failures</h3>
-      <p className="mb-3 mt-1 max-w-prose text-sm text-stone-600">
-        Reported by n8n&apos;s error workflow when a run fails. Read-only: look the execution up in n8n to see what went
-        wrong. A request notification that keeps failing also lands in Failed events above, ready to replay.
-      </p>
+      <div className="mt-10">
+        <SubHeading icon="alert" title="n8n workflow failures">
+          Reported by n8n&apos;s error workflow when a run fails. Read-only: look the execution up in n8n to see what went
+          wrong. A request notification that keeps failing also lands in Failed events above, ready to replay.
+        </SubHeading>
+      </div>
       {failures === undefined ? (
         <LoadingMessage>Loading workflow failures…</LoadingMessage>
       ) : failures.length === 0 ? (
         <EmptyMessage>No workflow failures reported. If an n8n run fails, its error shows up here.</EmptyMessage>
       ) : (
-        <ul className="grid gap-3">
+        <ul className="grid gap-5 lg:grid-cols-2">
           {failures.map((failure) => (
-            <li key={`${failure.workflowName}:${failure.executionId}:${failure.occurredAt}`} className={`${cardClass} p-4`}>
-              <p className="font-semibold text-stone-900">{failure.workflowName}</p>
+            <li key={`${failure.workflowName}:${failure.executionId}:${failure.occurredAt}`} className={`${cardClass} p-5`}>
+              <p className="text-lg font-bold tracking-tight text-stone-900">{failure.workflowName}</p>
               <div className="mt-2 grid gap-1.5 text-sm text-stone-600">
                 <Detail icon="clock">
                   Execution {failure.executionId}, node “{failure.lastNode}”, {formatTimestamp(failure.occurredAt)}
@@ -73,6 +74,21 @@ export function AdminAutomation() {
         </ul>
       )}
     </section>
+  );
+}
+
+// A heading inside the Automation block, led by an icon chip.
+function SubHeading({ icon, title, children }: { icon: IconName; title: string; children: ReactNode }) {
+  return (
+    <div className="mb-5 flex items-start gap-3">
+      <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-stone-900/5 text-stone-700">
+        <Icon name={icon} className="size-4.5" />
+      </span>
+      <div>
+        <h3 className="text-lg font-bold tracking-tight text-stone-900">{title}</h3>
+        <p className="mt-0.5 max-w-prose text-sm text-stone-600">{children}</p>
+      </div>
+    </div>
   );
 }
 
@@ -93,9 +109,9 @@ function FailedEventItem({
   const { run, pending, error } = useAction();
 
   return (
-    <li className={`${cardClass} p-4`}>
+    <li className={`${cardClass} flex flex-col p-5`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <h4 className="font-semibold text-stone-900">{EVENT_LABELS[type]}</h4>
+        <h4 className="text-lg font-bold tracking-tight text-stone-900">{EVENT_LABELS[type]}</h4>
         <span className={`${badgeClass} bg-red-50 text-red-900 ring-red-200`}>
           <Icon name="x" className="size-3.5" />
           Failed
@@ -115,13 +131,13 @@ function FailedEventItem({
         )}
       </div>
       <p className="mt-2 font-mono text-xs break-all text-stone-500">Event {eventId}</p>
-      <div className="mt-4">
+      <div className="mt-auto pt-5">
         <button
           type="button"
           disabled={pending}
           aria-label={`Replay ${EVENT_LABELS[type].toLowerCase()} event`}
           onClick={() => void run(() => replayEvent({ eventId }))}
-          className={`inline-flex items-center gap-1.5 ${secondaryButtonClass}`}
+          className={secondaryButtonClass}
         >
           <Icon name="loop" className="size-4" />
           {pending ? "Replaying…" : "Replay"}

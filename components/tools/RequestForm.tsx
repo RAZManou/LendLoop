@@ -76,7 +76,7 @@ export function RequestForm({
         Pick the first and the last day you need it. A loan lasts up to {LOAN_MAX_DAYS} days and starts within{" "}
         {LOAN_MAX_ADVANCE_DAYS} days. The lender approves or declines, and you get a notification either way.
       </p>
-      <div className="flex flex-wrap gap-4">
+      <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-1">
         <label className={labelClass}>
           From
           <input type="date" required min={today} value={startDate} onChange={(e) => setStartDate(e.target.value)} aria-invalid={showProblem} aria-describedby={describedBy} className={fieldClass} />
@@ -91,8 +91,9 @@ export function RequestForm({
         {showProblem && <p id="request-problem">{problem}</p>}
       </div>
       <div>
-        <button type="submit" disabled={submitting || problem !== null} className={buttonClass}>
+        <button type="submit" disabled={submitting || problem !== null} className={`w-full ${buttonClass}`}>
           {submitting ? "Sending…" : "Send request"}
+          {!submitting && <Icon name="arrowRight" className="size-4" />}
         </button>
       </div>
       {result && (
@@ -115,7 +116,10 @@ export function RequestForm({
 export function BookedRanges({ ranges }: { ranges: { startDate: string; endDate: string }[] }) {
   if (ranges.length === 0) {
     return (
-      <p className="text-sm text-stone-600">No approved bookings yet. Any dates in the next {LOAN_MAX_ADVANCE_DAYS} days are free.</p>
+      <p className="inline-flex items-start gap-2 rounded-2xl bg-accent-50 px-3.5 py-2 text-sm font-medium text-accent-700 ring-1 ring-inset ring-accent-100">
+        <Icon name="check" className="mt-0.5 size-4" />
+        <span>No approved bookings yet. Any dates in the next {LOAN_MAX_ADVANCE_DAYS} days are free.</span>
+      </p>
     );
   }
   return (
@@ -123,9 +127,9 @@ export function BookedRanges({ ranges }: { ranges: { startDate: string; endDate:
       {ranges.map((range) => (
         <li
           key={`${range.startDate}-${range.endDate}`}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-sm text-stone-700"
+          className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3.5 py-1.5 text-sm font-medium text-amber-900 ring-1 ring-inset ring-amber-200"
         >
-          <Icon name="calendar" className="size-4 text-stone-500" />
+          <Icon name="calendar" className="size-4" />
           {formatDate(range.startDate)} to {formatDate(range.endDate)}
         </li>
       ))}

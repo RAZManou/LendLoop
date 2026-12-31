@@ -4,7 +4,8 @@ import { useQuery } from "convex/react";
 import Link from "next/link";
 import { LoanCard } from "@/components/loans/LoanCard";
 import { EmptyMessage, LoadingMessage } from "@/components/ui/StateMessage";
-import { linkClass } from "@/components/ui/styles";
+import { CountBadge } from "@/components/ui/CountBadge";
+import { linkClass, sectionHelpClass, sectionTitleClass } from "@/components/ui/styles";
 import { api } from "@/convex/_generated/api";
 import { groupLoans } from "@/lib/loanGroups";
 
@@ -60,11 +61,11 @@ export function LoanList({ as }: { as: "borrower" | "lender" }) {
       {SECTIONS[as].map(({ key, title, help }) =>
         groups[key].length === 0 ? null : (
           <section key={key} aria-labelledby={`loans-${key}`}>
-            <h2 id={`loans-${key}`} className="text-xl font-semibold">
-              {title} <span className="text-base font-normal text-stone-500">({groups[key].length})</span>
+            <h2 id={`loans-${key}`} className={`flex items-center gap-2.5 ${sectionTitleClass}`}>
+              {title} <CountBadge count={groups[key].length} />
             </h2>
-            <p className="mb-4 mt-1 text-sm text-stone-600">{help}</p>
-            <ul className="grid gap-3 sm:grid-cols-2">
+            <p className={sectionHelpClass}>{help}</p>
+            <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {groups[key].map((loan) => (
                 <LoanCard key={loan._id} loan={loan} as={as} />
               ))}
