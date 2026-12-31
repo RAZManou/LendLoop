@@ -4,13 +4,35 @@
 
 LendLoop is a fictional neighborhood tool-lending platform, built as a full-stack take-home assignment with Next.js, Clerk, Convex and n8n.
 
-> 🚧 Work in progress. See [progress](docs/progress.md) for the current status.
+## What it does
 
-- [Progress](docs/progress.md): work items, status, PRs, owner setup checklist
+- **Visitors** see which tools are available (name and category only).
+- **Signed-in users** list tools, request a loan for a date range, and approve, decline or close loans on their own tools. They get in-app notifications.
+- **Admins** remove listings, see every loan, mark trusted lenders, and see failed automation events with a **Replay** button.
+- **Automation (n8n):** each loan change sends a signed event to Workflow A, which writes a mock notification back. Workflow B runs daily and reminds borrowers of overdue loans. An error workflow reports failed runs to the admin screen.
+
+## How it fits together
+
+```text
+Browser (Next.js) ── sign in ──▶ Clerk
+        │ queries and mutations + JWT
+        ▼
+     Convex  ── signed webhook (HMAC v1) ──▶ n8n (Workflow A, Workflow B, error workflow)
+  (data + every   ◀── signed write-back ──────┘
+   business rule)
+```
+
+Convex is the only place where decisions are made and data is stored. Next.js shows things, Clerk says who you are, and n8n turns events into messages. [How it works](docs/how-it-works.md) tells the full story.
+
+## Documentation
+
 - [How it works](docs/how-it-works.md): a detailed, guided explanation of how everything connects
-- [Implementation plan](docs/implementation-plan.md): scope, milestones, authorization matrix, acceptance checklist, risks
+- [Demo script](docs/demo-script.md): a 15-minute walkthrough of the whole product, failure and replay included
+- [Interview Q&A](docs/interview-qa.md): likely questions, with short answers and the code they point to
 - [Architecture](docs/architecture.md): components, data model, availability rules, security model
 - [Automation contracts](docs/automation-contracts.md): HMAC signing v1, endpoints, idempotency, retry and recovery
+- [Implementation plan](docs/implementation-plan.md): scope, milestones, authorization matrix, acceptance checklist, risks
+- [Progress](docs/progress.md): work items, status, PRs, owner setup checklist
 - [AGENTS.md](AGENTS.md): working agreement for AI coding agents (`/mnext`, branch, PR)
 
 ## Local setup
@@ -125,13 +147,12 @@ Stop with `docker compose down`. Add `-v` to also delete the n8n data volume.
 | `E2E_PORT` | Optional shell variable for `npm run test:e2e` (default 3000) | No |
 | `CLERK_FRONTEND_API_URL` | `.env.convex`, loaded into Convex by `npm run setup:convex-env` | No |
 | `N8N_ENCRYPTION_KEY`, `N8N_RUNNERS_AUTH_TOKEN` | `.env` for Docker Compose | **Yes** |
-
 | `N8N_TO_LENDLOOP_SECRET` | `.env.convex`, loaded into Convex by `npm run setup:convex-env`, and into n8n by `node scripts/setup-n8n.mjs` | **Yes** |
 | `LENDLOOP_TO_N8N_SECRET` | Same two places | **Yes** |
 | `N8N_REQUEST_EVENTS_WEBHOOK_URL` | `.env.convex` | No |
 | `N8N_CONVEX_SITE_URL` | Optional shell variable for `scripts/setup-n8n.mjs` only | No |
 
-Without `N8N_TO_LENDLOOP_SECRET`, every `/automation/*` call answers `401`. Without `LENDLOOP_TO_N8N_SECRET` and `N8N_REQUEST_EVENTS_WEBHOOK_URL`, nothing is sent to n8n: outbox rows stay `pending`, and the rest of the app works. The demo walkthrough comes in M6.
+Without `N8N_TO_LENDLOOP_SECRET`, every `/automation/*` call answers `401`. Without `LENDLOOP_TO_N8N_SECRET` and `N8N_REQUEST_EVENTS_WEBHOOK_URL`, nothing is sent to n8n: outbox rows stay `pending`, and the rest of the app works. The [demo script](docs/demo-script.md) walks through the whole product.
 
 ### End-to-end tests
 
@@ -158,7 +179,7 @@ To run them all:
 
 The flow creates one tool with a unique `E2E post hole digger …` name, borrows it, then marks the loan returned and archives the tool. If a run stops halfway, that fictional tool stays in your local data.
 
-### Try the signed endpoints (M4.1)
+### Try the signed endpoints
 
 The four `/automation/*` endpoints take signed `POST` requests from n8n. To call them by hand:
 
@@ -173,3 +194,48 @@ The four `/automation/*` endpoints take signed `POST` requests from n8n. To call
    ```
    Expect `200` and `{"asOf":"…","items":[…],"nextCursor":null}`.
 3. Add `--tamper`, `--stale` or `--replay` as a last argument. Expect `401 {"error":"unauthorized"}` (for `--replay`, `200` first and `401` second).
+
+## Security notes
+
+The rules are in [AGENTS.md](AGENTS.md) §4, and the review that checked them is in [how it works](docs/how-it-works.md#security-review-m52). In short:
+
+- **Authorization lives in Convex.** Every public function derives the caller from the Clerk token and checks ownership or role itself. No function takes a user ID, role or recipient from the browser. A guard test (`tests/convex/publicSurface.test.ts`) lists every public function, so a new one fails `npm test` until it is reviewed.
+- **Arguments are validated** with `v.*` validators and length bounds, and queries return explicit field projections, never raw documents. The public landing query returns a name and a category only.
+- **n8n ↔ Convex is signed.** HMAC v1, one secret per direction, ±300 s freshness, a nonce table against replay, a 16 KiB body cap, and the signature is checked before any JSON is parsed. A missing secret fails closed (`401`). See [automation contracts](docs/automation-contracts.md).
+- **Secrets** live only in gitignored files (`.env.local`, `.env.convex`, `.env`), Convex env vars and n8n credentials. Nothing secret uses `NEXT_PUBLIC_*`. The repository is public, and `npm run scan:secrets` scans the whole Git history, workflow exports included.
+- **Privacy:** only a display name is stored, no email. Logs hold no user IDs, descriptions or request bodies. All data is fictional.
+- **Browser hardening:** security headers (no framing, `nosniff`, referrer and permissions policies, no `X-Powered-By`) are set in `next.config.ts` and checked by a Playwright test.
+- **n8n exposure:** the editor and the webhook proxy listen on `127.0.0.1` only, and the proxy forwards nothing but `POST /webhook/lendloop/*`.
+
+## Assumptions
+
+1. The lender confirms the physical return. Borrower cancellation is not implemented.
+2. Dates are UTC date-only strings (`YYYY-MM-DD`), and the end date is inclusive. "Today" is computed on the server in UTC.
+3. Pending requests may overlap. Approval rejects overlap with an approved, unreturned loan, and is blocked while the tool has an overdue unreturned loan.
+4. Availability is derived from loans, never stored. An upcoming booking does not make a tool unavailable today.
+5. A listing can be archived only when it has no pending or approved loans. When an admin removes a listing, its pending requests are declined with the reason `listing_removed`, and approved loans stay so the lender can confirm the return.
+6. Admins have no implicit power to approve, decline, return or edit on behalf of other users.
+7. Notifications are in-app mock records. No email or SMS is sent, because no address is stored.
+
+The full list is in [the implementation plan](docs/implementation-plan.md) §10.
+
+## Known limitations
+
+- **`npm audit` reports four `ws` advisories** (denial of service) through `convex`. The suggested fix is a downgrade of `convex`, so it is not applied. A dependency change is its own work item.
+- **No `script-src` in the Content-Security-Policy.** A strict one needs a per-request nonce and tuning against Clerk's scripts.
+- **No rate limiting.** Field lengths, loan length, a limit of 10 pending requests per borrower and bounded batches limit abuse, but one user can still create many tools.
+- **The authenticated browser tests run locally only**, because they need real Clerk keys. CI runs the public ones.
+- **The optional activity timeline (O1) was not built.**
+- **The `/slice` page** is a developer walkthrough left in place on purpose.
+
+## Production notes
+
+This is a local demo. To run it for real:
+
+- **Convex:** create a cloud production deployment, set the same env vars there with `npx convex env set`, and deploy with `npx convex deploy`. Convex then reaches n8n over the internet, so n8n's webhook proxy needs a public HTTPS address (a reverse proxy with TLS, forwarding only `POST /webhook/lendloop/*`). Put the deployment's `.convex.site` URL in n8n's Config node.
+- **Clerk:** create a production instance with its own keys and Frontend API URL. Never run the e2e tests against it.
+- **Secrets:** generate new values for both signing secrets and the n8n keys, and rotate them by editing `.env.convex` and re-running `npm run setup:convex-env` and `node scripts/setup-n8n.mjs`. Keep the n8n editor off the internet, or behind SSO and a VPN.
+- **n8n:** back up its data volume (it holds the credentials, encrypted with `N8N_ENCRYPTION_KEY`, so back that key up too). Keep the host clock on NTP, because requests older than 300 s are rejected.
+- **Abuse limits:** add per-user rate limiting in Convex, edge rate limits on `/automation/*`, and a `script-src` with nonces.
+- **Notifications:** swap the mock write-back for a real channel. That needs a contact address the user agreed to share, which this app deliberately does not store today.
+- **Alerting:** watch the admin **Automation** block, or send the error workflow's report to a chat or an on-call tool.
