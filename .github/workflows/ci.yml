@@ -35,6 +35,37 @@ jobs:
           NEXT_PUBLIC_CONVEX_URL: http://127.0.0.1:3210
           NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_replace_me
 
+  # Browser tests that need no account and no live service. The authenticated
+  # flows need a real Clerk dev instance, so they run locally (see the README).
+  e2e-public:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_PUBLIC_CONVEX_URL: http://127.0.0.1:3210
+      # Placeholder: only has to exist, because Clerk's middleware reads it at startup.
+      CLERK_SECRET_KEY: sk_live_replace_me
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # Clerk's middleware rejects a key that is not well formed, and a `pk_test_`
+      # key makes it redirect to the (here non-existent) Clerk domain. So the key
+      # is built here: `pk_live_` + base64 of a reserved `.test` domain, which
+      # never resolves. It is not a secret and is not written in the repository.
+      - run: echo "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_live_$(printf 'clerk.mock.example.test$' | base64)" >> "$GITHUB_ENV"
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: failure()
+        with:
+          name: playwright-traces
+          path: test-results/
+          retention-days: 7
+
   secret-scan:
     runs-on: ubuntu-latest
     timeout-minutes: 10
