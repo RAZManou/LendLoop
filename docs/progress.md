@@ -7,7 +7,7 @@
 
 - **Current milestone:** M7 (design). M7.1 (design foundation) is done and merged (PR #21). M7.2 and M7.3 are to do.
 - **Next step:** run `/mnext`. It will propose **M7.2** (design of the product screens). Other proposals for later: the `ws` advisories (a `convex` dependency item), a CSP `script-src` with nonces, rate limiting, and the optional activity timeline O1. Run `/mnext` to propose one.
-- **Waiting on the owner:** test and merge PR #21. Then follow the README in a fresh directory with your Clerk keys (the one check that was not run), and follow `docs/demo-script.md` by hand.
+- **Waiting on the owner:** follow the README in a fresh directory with your Clerk keys (the one check that was not run), and follow `docs/demo-script.md` by hand.
 
 ## Work items
 
