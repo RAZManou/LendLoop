@@ -1,0 +1,4 @@
+# Reviewed false positives, one fingerprint per line (commit:file:rule:line).
+# The CI build placeholder for the Clerk publishable key (a fake value that points at
+# no instance) was in the first push of ci.yml. History is not rewritten, so it is listed here.
+6f983afa309309257297381ee03842b6964b6cac:.github/workflows/ci.yml:generic-api-key:36
