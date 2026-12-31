@@ -246,7 +246,9 @@ toolAvailabilityToday(tool, approvedLoans) =
 | Data minimization | No emails stored. The public projection is name and category only. Webhook payloads hold an opaque loan reference, the event type, the tool name and the dates. Notification recipients are derived on the server |
 | Logging | No user IDs, descriptions or bodies in logs. Errors are reduced to a `{code, message}` from a fixed list, correlated by `eventId` |
 | Secrets | `.env.local` (gitignored) for Next. Convex env vars. n8n credentials plus the Compose `.env` (gitignored). Nothing secret uses `NEXT_PUBLIC_*` |
-| Abuse limits (implemented) | Field length bounds, loan length ≤ 30 days, ≤ 10 open pending requests per borrower, one pending request per (borrower, tool), bounded batch sizes |
+| Browser hardening | `next.config.ts` sends `frame-ancestors 'none'` (and `X-Frame-Options: DENY`), `base-uri 'self'`, `object-src 'none'`, `nosniff`, a strict referrer policy and a `Permissions-Policy` that turns off camera, microphone and location. The values are in `lib/securityHeaders.ts`. `X-Powered-By` is removed. There is no `script-src` yet (see "Security review", `how-it-works.md` §15) |
+| Public surface guard | `tests/convex/publicSurface.test.ts` lists every function a browser can call, with the access level reviewed in M5.2. A new public function fails the test until it is reviewed. The same file calls each one signed out, with a token but no `users` row, and as a plain user on `admin.*` |
+| Abuse limits (implemented) | Field length bounds, loan length ≤ 30 days, ≤ 10 open pending requests per borrower, one pending request per (borrower, tool), bounded batch sizes, `admin.replayEvent` event ID ≤ 128 characters |
 | Abuse limits (production only) | Per-user rate limiting (for example `@convex-dev/rate-limiter`), WAF/edge rate limits on `/automation/*`, alerting |
 
 ---
