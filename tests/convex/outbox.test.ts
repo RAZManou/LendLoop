@@ -440,6 +440,13 @@ describe("admin.replayEvent", () => {
     await expectCode(asRoot.mutation(api.admin.replayEvent, { eventId }), "CONFLICT");
     await expectCode(asRoot.mutation(api.admin.replayEvent, { eventId: "loan.approved:nope" }), "NOT_FOUND");
   });
+
+  test("an empty or oversized event ID is rejected before any lookup", async () => {
+    const { t } = await setup();
+    const asRoot = await makeAdmin(t, root);
+    await expectCode(asRoot.mutation(api.admin.replayEvent, { eventId: "" }), "INVALID_INPUT");
+    await expectCode(asRoot.mutation(api.admin.replayEvent, { eventId: "x".repeat(129) }), "INVALID_INPUT");
+  });
 });
 
 describe("event types", () => {
