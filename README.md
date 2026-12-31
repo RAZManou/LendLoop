@@ -139,7 +139,7 @@ Playwright drives a real Chromium browser. The tests are in `e2e/`, and they com
 
 | Group | Needs | Runs in CI? |
 |---|---|---|
-| `public.spec.ts`: the landing page, the skip link, no private navigation | Nothing | Yes (`e2e-public` job, on a production build with placeholder keys) |
+| `public.spec.ts`: the landing page, the skip link, no private navigation, the security headers | Nothing | Yes (`e2e-public` job, on a production build with placeholder keys) |
 | `signed-out.spec.ts`: every private page asks to sign in | Real Clerk keys in `.env.local` | No |
 | `loan-flow.spec.ts` and `admin-access.spec.ts`: list, request, approve, return, archive, and admin access | Real Clerk keys and the three demo users | No |
 

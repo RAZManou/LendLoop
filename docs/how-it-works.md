@@ -859,6 +859,38 @@ The final list, with exact names, is maintained in the README once the code exis
 
 **What these tests do not replace.** The browser hides buttons, and that is UX. That a stranger cannot approve someone else's loan, or call `admin.*`, is proved by the Convex tests in `npm test`.
 
+### Security review (M5.2)
+
+`🧪 Implemented & tested` (M5.2). One pass over everything a browser or n8n can reach, against the rules in `AGENTS.md` §4. This is what was checked, what was changed, and what was left on purpose.
+
+**What was checked, and the result**
+
+| Area | Result |
+|---|---|
+| The 26 public Convex functions | Each one starts with `requireUser`, `requireAdmin`, `requireToolOwner` or `requireLender`, except `tools.listPublicAvailable` (name and category only) and `users.current` (null when signed out). None takes a user ID, role or recipient from the client. Arguments use `v.*` validators, and text fields have length bounds |
+| Projections | Every query returns an explicit view (`loanView`, `toolView`, small objects). No raw document leaves Convex, and no view carries a token identifier or an email |
+| Automation-only functions | All of `automation.*`, `outbox.*`, `users.bootstrapAdmin` and `seed.run` are `internal*`, so no browser can call them |
+| `/automation/*` endpoints | Size cap, then the HMAC check, then JSON parsing. The check is constant-time (`crypto.subtle.verify`). Every failure answers the same 401. A missing secret fails closed. Nonces are recorded in the same mutation as the write |
+| Logging | Two `console.error` calls exist, and both print a fixed sentence with no data |
+| Secrets | `NEXT_PUBLIC_*` holds only the Clerk publishable key and the Convex URLs. `.env.example` has placeholders. The gitleaks scan of the Git history, the workflow exports included, is clean |
+| Cross-site scripting | No `dangerouslySetInnerHTML` anywhere. React escapes tool names and descriptions |
+| n8n exposure | The editor and the proxy listen on `127.0.0.1`. The proxy answers 404 to anything but `POST /webhook/lendloop/*` |
+
+**What changed in this item**
+
+- **Security headers** on every page (`lib/securityHeaders.ts`, wired in `next.config.ts`). Before, the app sent none, so another site could put it in an `<iframe>` (clickjacking). The Playwright test `public.spec.ts` checks them on a production build in CI.
+- **`admin.replayEvent`** now rejects an empty or over-long event ID (`INVALID_INPUT`). It already needed an admin, but every argument is bounded.
+- **A guard test for the public surface** (`publicSurface.test.ts`). It reads the `isPublic` flag Convex puts on each registered function, and compares the list with the reviewed one. Adding a public function without a review fails `npm test`. The same file calls every private function signed out, with a token and no `users` row, and as a plain user for `admin.*`.
+
+**What was left, and why**
+
+| Finding | Decision |
+|---|---|
+| `npm audit` reports four `ws` advisories (denial of service), reached through `convex` 1.52.0. `ws` is the Node WebSocket client. This app never runs a Convex client in Node: the browser uses its own WebSocket, and the signed endpoints are plain HTTP actions | Not fixed here. The suggested fix is a *downgrade* of `convex`, and a dependency change is its own work item (`AGENTS.md` §4). To propose again when Convex ships a fixed `ws` |
+| No `script-src` in the Content-Security-Policy | A strict one needs a per-request nonce, which makes every page render on demand, and it has to be tuned against Clerk's scripts. Left as a production step |
+| `proxy.ts` protects no route | By design. The pages are client-rendered and Convex refuses the data, so a signed-out visitor sees "Sign in to see this page" and nothing else |
+| A user can create any number of tools | Lists are capped at 100 rows, so this cannot break a page, but one user could fill the list. A per-user cap or rate limit is a production control (see `architecture.md` §5) |
+
 ---
 
 ## 16. Glossary
