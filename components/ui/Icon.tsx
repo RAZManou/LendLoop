@@ -31,6 +31,16 @@ const PATHS = {
   loop: <path d="M5.5 12a6.5 6.5 0 0 1 11.1-4.6M16.6 4.4v3h-3M18.5 12a6.5 6.5 0 0 1-11.1 4.6M7.4 19.6v-3h3" />,
   arrowRight: <path d="M5 12h14M13 6l6 6-6 6" />,
   inbox: <path d="M4 13.5L6.5 5.5h11l2.5 8v5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5zM4 13.5h4.5l1.5 2.5h4l1.5-2.5H20" />,
+  grid: (
+    <>
+      <rect x="4" y="4" width="6.5" height="6.5" rx="1.5" />
+      <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" />
+      <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" />
+      <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" />
+    </>
+  ),
+  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  chevronDown: <path d="M6 9l6 6 6-6" />,
   arrowLeft: <path d="M19 12H5M11 6l-6 6 6 6" />,
   info: (
     <>
