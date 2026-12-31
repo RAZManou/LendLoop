@@ -5,9 +5,9 @@
 
 ## Current status
 
-- **Current milestone:** M7 (design), reopened after owner feedback ("too basic, not modern"). M7.1–M7.3 (PRs #21–#23) and M7.4 (design system v2, PR #24) are merged. M7.5 is to do.
-- **Next step:** run `/mnext`. It will propose **M7.5** (apply v2 to the remaining screens and make loan and listing cards clickable as a whole). Optional follow-ups after that: the `ws` advisories (a `convex` dependency item), a CSP `script-src` with nonces, rate limiting, README screenshots, or the optional activity timeline O1.
-- **Waiting on the owner:** follow the README in a fresh directory with your Clerk keys (the one check that was not run), and follow `docs/demo-script.md` by hand. That hand test also closes the UX item of the acceptance checklist (validation messages are the part not re-checked in M7.3).
+- **Current milestone:** M7 (design) is complete. M7.1–M7.3 (PRs #21–#23), M7.4 (design system v2, PR #24) and M7.5 (v2 on every screen, clickable loan and listing cards, PR #25) are merged. Every planned work item is done.
+- **Next step:** run `/mnext` to pick an optional follow-up: a "Deploying to Vercel" README section (Convex cloud, Clerk development instance, the app without n8n), the `ws` advisories (a `convex` dependency item), a CSP `script-src` with nonces, rate limiting, README screenshots, or the optional activity timeline O1.
+- **Waiting on the owner:** follow the README in a fresh directory with your Clerk keys (the one check that was not run), and follow `docs/demo-script.md` by hand. That hand test also closes the UX item of the acceptance checklist (validation messages are the part not re-checked in M7.3). Look at the Admin screen with your admin account too: M7.5 could not screenshot it, because no demo user is an admin in the local data (the `admin-access` browser test needs `admin-demo` to be one).
 
 ## Work items
 
@@ -39,7 +39,7 @@ Milestones from `docs/implementation-plan.md` §8, split into PR-sized items.
 | M7.2 | Design of the product screens: All tools, tool detail and request form, My listings, My requests, Incoming, Notifications. Icons, cards, status badges, hover animations, and short help texts on every screen and form | M7.1 | ✅ Done | [PR #22](https://github.com/RAZManou/LendLoop/pull/22) |
 | M7.3 | Design of Admin and the final pass: Admin screens, error and loading states, `prefers-reduced-motion`, contrast and keyboard check, mobile layout, performance check (bundle size, images, fonts), README and demo script screenshots or wording updated | M7.2 | ✅ Done | [PR #23](https://github.com/RAZManou/LendLoop/pull/23) |
 | M7.4 | Design system v2 (owner feedback): Plus Jakarta Sans through `next/font`, logo and wordmark, pill tab header with a phone menu, tokens (radii, shadows, gradients), buttons, fields, `Select`, filter chips, badges, tool card covers, wider container, landing page | M7.3 | ✅ Done | [PR #24](https://github.com/RAZManou/LendLoop/pull/24) |
-| M7.5 | Apply v2 to every remaining screen: loan, listing, notification and admin cards; whole-card links with the All tools hover on loan and listing cards (their buttons stay separate); tool page and request form; section headings; error and not-found pages; checks re-run | M7.4 | ⏳ To do | |
+| M7.5 | Apply v2 to every remaining screen: loan, listing, notification and admin cards; whole-card links with the All tools hover on loan and listing cards (their buttons stay separate); tool page and request form; section headings; error and not-found pages; checks re-run | M7.4 | ✅ Done | [PR #25](https://github.com/RAZManou/LendLoop/pull/25) |
 
 ### M7 — Design (added 2026-12-31, after the original plan)
 
