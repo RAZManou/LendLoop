@@ -155,6 +155,7 @@ Every exposed function goes through small helpers in `convex/lib/auth.ts`:
 | Confirm return | ❌ | Lender only | Lender only | `loans.confirmReturn` |
 | View all loans | ❌ | ❌ | ✅ | `admin.listLoans` |
 | Mark / revoke Trusted Lender | ❌ | ❌ | ✅ | `admin.setTrustedLender` |
+| View failed events and workflow failures | ❌ | ❌ | ✅ | `admin.listFailedEvents`, `admin.listWorkflowFailures` |
 | Replay failed automation event | ❌ | ❌ | ✅ | `admin.replayEvent` |
 | Internal automation functions | ❌ | ❌ | ❌ (service identity only) | `internal.*` plus HMAC-signed `httpAction`s |
 | Grant admin role | ❌ | ❌ | ❌ (CLI only) | `internal.users.bootstrapAdmin` via `npx convex run` |

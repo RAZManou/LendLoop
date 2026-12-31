@@ -200,7 +200,7 @@ Indexes: `by_idempotencyKey`, `by_loan`.
 
 ### `workflowFailures`
 
-`workflowName ≤ 80`, `executionId ≤ 40`, `lastNode ≤ 80`, `message ≤ 200` (sanitized), `occurredAt`. Admin-only view.
+`workflowName ≤ 80`, `executionId ≤ 40`, `lastNode ≤ 80`, `message ≤ 200` (sanitized), `occurredAt`. Admin-only view (`admin.listWorkflowFailures`, newest 50, no document ID).
 
 ---
 
@@ -223,6 +223,7 @@ toolAvailabilityToday(tool, approvedLoans) =
 
 - `archived` is not an availability state: it is the tool's own `status`, and archived tools never reach these views except for their owner.
 - **Loan views** (`loans.listMine`, `listIncoming`, `get`, `admin.listLoans`) share one projection: tool and person names, dates, status, derived `isOverdue`, and `isBorrower`/`isLender` flags. Never a user ID. Participant lists read each status separately (50 each, 100 total), so history cannot hide open requests.
+- **Failed events** (`admin.listFailedEvents`, admin only) return `{ eventId, type, attempts, lastAttemptAt, lastError, occurredAt }` for the newest 50 `failed` rows, read through `by_state_nextAttemptAt`. The recipient and loan stay server-side. The event ID is returned because `admin.replayEvent` takes it.
 - **Loan events** (`loans.listEvents`) return a loan's outbox rows as `{ type, state, attempts, occurredAt }`, to the two participants and admins only. The recipient, event ID and error details stay server-side.
 - **Notification view** (`notifications.listMine`): the caller's own rows, newest first, at most 50, projected to `_id`, kind, message and time. No recipient, loan or idempotency key.
 - **Tool views** (`listActive`, `listMine`, `get`) carry `availability: { state, until?, nextBookingStart? }`.

@@ -18,6 +18,7 @@ test.describe("admin screens", () => {
     await page.goto("/admin");
     await expect(page.getByText("You are not allowed to see this page.")).toBeVisible();
     await expect(page.getByRole("heading", { level: 2, name: "All loans" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 2, name: "Automation" })).toHaveCount(0);
     await page.context().close();
   });
 
@@ -27,6 +28,8 @@ test.describe("admin screens", () => {
     await page.goto("/admin");
     await expect(page.getByRole("heading", { level: 1, name: "Admin" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 2, name: "All loans" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "Automation" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 3, name: "Failed events" })).toBeVisible();
     await expect(page.getByText("You are not allowed to see this page.")).toHaveCount(0);
     await page.context().close();
   });

@@ -223,3 +223,73 @@ describe("admins have no implicit power over loans", () => {
     await expectCode(asAdmin.mutation(api.loans.markReturned, { loanId }), "FORBIDDEN");
   });
 });
+
+describe("admin automation screen reads", () => {
+  async function failEvent(t: TestConvex, type: "loan.requested" | "loan.approved", lastAttemptAt: number) {
+    await t.run(async (ctx) => {
+      const row = (await ctx.db.query("automationEvents").collect()).find((event) => event.type === type)!;
+      await ctx.db.patch("automationEvents", row._id, {
+        state: "failed",
+        attempts: 5,
+        lastAttemptAt,
+        nextAttemptAt: lastAttemptAt,
+        lastError: { code: "HTTP_500", message: "n8n answered 500" },
+      });
+    });
+  }
+
+  test("signed-out callers are UNAUTHENTICATED and ordinary users are FORBIDDEN", async () => {
+    const { t, asAda } = await setup();
+
+    await expectCode(t.query(api.admin.listFailedEvents, {}), "UNAUTHENTICATED");
+    await expectCode(t.query(api.admin.listWorkflowFailures, {}), "UNAUTHENTICATED");
+    await expectCode(asAda.query(api.admin.listFailedEvents, {}), "FORBIDDEN");
+    await expectCode(asAda.query(api.admin.listWorkflowFailures, {}), "FORBIDDEN");
+  });
+
+  test("listFailedEvents returns only failed events, newest first, without recipient or loan", async () => {
+    const { t, asAdmin, asAda, asBob, toolId } = await setup();
+    const loanId = await asBob.mutation(api.loans.request, { toolId, ...range });
+    await asAda.mutation(api.loans.approve, { loanId });
+    // Two events exist (requested, approved), both pending. Only fail one first.
+    await failEvent(t, "loan.requested", START + 1000);
+
+    const onlyOne = await asAdmin.query(api.admin.listFailedEvents, {});
+    expect(onlyOne.map((event) => event.type)).toEqual(["loan.requested"]);
+
+    await failEvent(t, "loan.approved", START + 5000);
+    const both = await asAdmin.query(api.admin.listFailedEvents, {});
+    expect(both.map((event) => event.type)).toEqual(["loan.approved", "loan.requested"]);
+    expect(Object.keys(both[0]!).sort()).toEqual(
+      ["attempts", "eventId", "lastAttemptAt", "lastError", "occurredAt", "type"].sort(),
+    );
+    expect(both[0]).toMatchObject({ eventId: `loan.approved:${loanId}`, attempts: 5, lastError: { code: "HTTP_500" } });
+  });
+
+  test("listFailedEvents is empty when nothing failed", async () => {
+    const { asAdmin, asBob, toolId } = await setup();
+    await asBob.mutation(api.loans.request, { toolId, ...range });
+
+    expect(await asAdmin.query(api.admin.listFailedEvents, {})).toEqual([]);
+  });
+
+  test("listWorkflowFailures returns the newest reports first, without the document ID", async () => {
+    const { t, asAdmin } = await setup();
+    await t.run(async (ctx) => {
+      for (const [executionId, occurredAt] of [["101", START + 1000], ["102", START + 2000]] as const) {
+        await ctx.db.insert("workflowFailures", {
+          workflowName: "B daily overdue",
+          executionId,
+          lastNode: "Write back",
+          message: "Request failed",
+          occurredAt,
+        });
+      }
+    });
+
+    const rows = await asAdmin.query(api.admin.listWorkflowFailures, {});
+
+    expect(rows.map((row) => row.executionId)).toEqual(["102", "101"]);
+    expect(Object.keys(rows[0]!).sort()).toEqual(["executionId", "lastNode", "message", "occurredAt", "workflowName"]);
+  });
+});

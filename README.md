@@ -93,6 +93,8 @@ Requires Docker with the Compose plugin. n8n 3.7.6, its Code-node runner and a w
 
 **Try the delivery by hand.** With `docker compose up -d` and `npm run dev` running, approve a request on `/slice` as the lender. The `loan.approved` row should go from `pending` to `delivered`, and the borrower's Notifications page shows "Your request for … was approved." To see the retry and recovery, stop n8n (`docker compose stop n8n`), approve another request, and watch the row stay `pending`. Start n8n again (`docker compose start n8n`): within the backoff (30 s, then 2 min, 8 min, 32 min) or at the latest the next 5-minute recovery run, it is delivered, and the borrower gets exactly one notification.
 
+**See and replay a failure (admin).** Sign in as an admin and open `/admin`, then the **Automation** block. An outbox event that failed five times is listed under "Failed events" with its error and a **Replay** button, and the reports from the n8n error workflow are listed under "n8n workflow failures". To make an event fail, stop n8n (`docker compose stop n8n`), approve a request and wait for the attempts to run out (about 43 minutes in total, from the 30 s, 2 min, 8 min and 32 min backoff). After `docker compose start n8n`, click **Replay**: the row leaves the list and the borrower gets one notification.
+
 | Address | What | Exposed to |
 |---|---|---|
 | `127.0.0.1:5678` | n8n editor | This machine only |

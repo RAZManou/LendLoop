@@ -357,6 +357,9 @@ Result: **exactly one** approval wins. No locks are needed; serializable transac
 | `admin.listUsers` | Display name, role and trust flag per user, plus the ID the admin needs to pick someone. No token identifier |
 | `admin.setTrustedLender` | Grants or revokes the badge, recording `trustedAt` when granted. Doing it twice is harmless |
 | `admin.removeListing` | Archives any tool, declines its pending requests (`listing_removed`) with a `loan.declined` outbox event for each borrower, and keeps approved loans |
+| `admin.listFailedEvents` | The outbox events in the terminal `failed` state, newest first, at most 50: `eventId`, `type`, `attempts`, `lastAttemptAt`, `lastError`, `occurredAt`. No recipient or loan. The event ID is there because `admin.replayEvent` takes it |
+| `admin.listWorkflowFailures` | The newest 50 reports from the n8n error workflow: workflow name, execution ID, failed node, short message, time |
+| `admin.replayEvent` | Puts a `failed` event back in the queue with the same `eventId` (see §13) |
 
 - **Admins have no implicit power over loans.** An admin who is not the lender still cannot approve, decline or return. A test covers it.
 - **Nobody can promote themselves.** The role is set only by the CLI (`users:bootstrapAdmin`), and the trust flag only by `admin.setTrustedLender`. A test shows an ordinary user failing to set their own badge.
@@ -455,12 +458,13 @@ Result: **exactly one** approval wins. No locks are needed; serializable transac
 
 `🧪 Implemented & tested` for the pure helper (`countPendingByTool`, unit tests) and the `admin.*` functions (RBAC tests since M2.3). The screens are checked by hand: there are no browser tests until M5.1.
 
-**One page, `/admin`**, wrapped in `SignedInGate` and then `AdminGate`. M3.3 changes no backend function: the screens call the `admin.*` functions of §8b.
+**One page, `/admin`**, wrapped in `SignedInGate` and then `AdminGate`. M3.3 changes no backend function: the screens call the `admin.*` functions of §8b. M5.3 added the Automation block below, with its two read queries.
 
 - **Who sees it.** The header shows an "Admin" link only when `users.current` says the role is `admin`, and `AdminGate` shows a plain "not allowed" message to everyone else. Both are UX. If a non-admin forced the calls, Convex would answer `FORBIDDEN` from `requireAdmin`, which reads the role stored in the database.
 - **All loans** (`admin.listLoans`). A status filter that runs in Convex (an index on status), the same status badges as the other screens, and who borrows from whom. It is read-only: admins cannot approve, decline or return.
 - **Listings.** Uses `tools.listActive` (every signed-in user may read it) and `admin.removeListing`. The confirmation dialog says how many pending requests will be declined. That count comes from the pending admin loans already in the browser (`countPendingByTool`), so no new query was needed. The success message lives in the parent list, because a removed tool leaves the list and its row with it.
 - **Users** (`admin.listUsers`). A button grants or revokes the Trusted Lender badge (`admin.setTrustedLender`). It uses the same double-submit guard as the other screens.
+- **Automation** (`admin.listFailedEvents`, `admin.listWorkflowFailures`, M5.3). "Failed events" lists the outbox events that gave up after five attempts, with their error, and a **Replay** button that calls `admin.replayEvent`. The row leaves the list when the event goes back to `pending`, because the query is live. "n8n workflow failures" is read-only. Both lists have an empty state, and a replay that fails (for example because someone else replayed the same event first) shows its error under the button.
 
 **The accessibility and responsive pass (all M3 screens)**
 
@@ -723,7 +727,7 @@ Three things worth understanding:
 
 ## 13. When things go wrong: retries, recovery, the error workflow and replay
 
-`🧪 Implemented & tested` (M4.2 and M4.3), `🔌 Verified end-to-end` against the real n8n 3.7.6. There is **no admin button for Replay yet**, and **no admin screen lists the failure reports**: `admin.replayEvent` exists and is tested, and reports are stored in the `workflowFailures` table, but only an admin session can call the function, and no screen reads them. That screen is a separate work item.
+`🧪 Implemented & tested` (M4.2 and M4.3), `🔌 Verified end-to-end` against the real n8n 3.7.6. The **Automation** block of the admin page (M5.3, §8f) lists the `failed` events with a Replay button, and the error-workflow reports from the `workflowFailures` table. The screen is checked by hand, and its two queries have RBAC tests.
 
 | Failure | What happens |
 |---|---|
@@ -734,7 +738,7 @@ Three things worth understanding:
 | n8n gets a 4xx from Convex | It stops immediately (not retryable) and the **error workflow** fires |
 | One loan's reminder keeps failing (Workflow B) | Only that loan is retried. The others are written. The run fails once at the end, and the error workflow fires |
 | Any published n8n workflow fails | The **error workflow** posts a sanitized summary (workflow name, execution ID, failed node, short message) to `/automation/workflow-failures`. It is stored in the `workflowFailures` table |
-| An event ended in `failed` | An admin can call `admin.replayEvent`: it goes back to `pending` with attempts reset and the **same `eventId`**, so the write-back stays idempotent |
+| An event ended in `failed` | It shows in the admin Automation block, where the **Replay** button calls `admin.replayEvent`: it goes back to `pending` with attempts reset and the **same `eventId`**, so the write-back stays idempotent |
 
 **The error workflow, step by step** (`n8n/workflows/error-workflow.json`):
 
@@ -863,7 +867,7 @@ The final list, with exact names, is maintained in the README once the code exis
 
 | Area | Result |
 |---|---|
-| The 24 public Convex functions | Each one starts with `requireUser`, `requireAdmin`, `requireToolOwner` or `requireLender`, except `tools.listPublicAvailable` (name and category only) and `users.current` (null when signed out). None takes a user ID, role or recipient from the client. Arguments use `v.*` validators, and text fields have length bounds |
+| The 26 public Convex functions | Each one starts with `requireUser`, `requireAdmin`, `requireToolOwner` or `requireLender`, except `tools.listPublicAvailable` (name and category only) and `users.current` (null when signed out). None takes a user ID, role or recipient from the client. Arguments use `v.*` validators, and text fields have length bounds |
 | Projections | Every query returns an explicit view (`loanView`, `toolView`, small objects). No raw document leaves Convex, and no view carries a token identifier or an email |
 | Automation-only functions | All of `automation.*`, `outbox.*`, `users.bootstrapAdmin` and `seed.run` are `internal*`, so no browser can call them |
 | `/automation/*` endpoints | Size cap, then the HMAC check, then JSON parsing. The check is constant-time (`crypto.subtle.verify`). Every failure answers the same 401. A missing secret fails closed. Nonces are recorded in the same mutation as the write |
@@ -886,7 +890,6 @@ The final list, with exact names, is maintained in the README once the code exis
 | No `script-src` in the Content-Security-Policy | A strict one needs a per-request nonce, which makes every page render on demand, and it has to be tuned against Clerk's scripts. Left as a production step |
 | `proxy.ts` protects no route | By design. The pages are client-rendered and Convex refuses the data, so a signed-out visitor sees "Sign in to see this page" and nothing else |
 | A user can create any number of tools | Lists are capped at 100 rows, so this cannot break a page, but one user could fill the list. A per-user cap or rate limit is a production control (see `architecture.md` §5) |
-| Failed events and workflow failures have no admin screen | `admin.replayEvent` exists but nothing in the UI calls it. Proposed as its own item |
 
 ---
 

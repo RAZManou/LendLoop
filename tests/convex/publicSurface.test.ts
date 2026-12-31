@@ -13,6 +13,8 @@ import { ada, bob, expectCode, makeAdmin, newConvex, root, signIn, validTool } f
 const REVIEWED = {
   "admin:listLoans": "admin",
   "admin:listUsers": "admin",
+  "admin:listFailedEvents": "admin",
+  "admin:listWorkflowFailures": "admin",
   "admin:setTrustedLender": "admin",
   "admin:removeListing": "admin",
   "admin:replayEvent": "admin",
@@ -79,6 +81,8 @@ type World = Awaited<ReturnType<typeof world>>;
 const calls: Record<string, (w: World) => [kind: "query" | "mutation", ref: unknown, args: object]> = {
   "admin:listLoans": () => ["query", api.admin.listLoans, {}],
   "admin:listUsers": () => ["query", api.admin.listUsers, {}],
+  "admin:listFailedEvents": () => ["query", api.admin.listFailedEvents, {}],
+  "admin:listWorkflowFailures": () => ["query", api.admin.listWorkflowFailures, {}],
   "admin:setTrustedLender": (w) => ["mutation", api.admin.setTrustedLender, { userId: w.userId, trusted: true }],
   "admin:removeListing": (w) => ["mutation", api.admin.removeListing, { toolId: w.toolId }],
   "admin:replayEvent": (w) => ["mutation", api.admin.replayEvent, { eventId: w.eventId }],
