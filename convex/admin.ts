@@ -13,6 +13,7 @@ const ADMIN_LIST_LIMIT = 100;
 // request per borrower, so the cap is never reached in practice, and running
 // the function again continues where it stopped.
 const DECLINE_BATCH = 100;
+const EVENT_ID_MAX = 128;
 
 // Every function here starts with `requireAdmin`, which reads the role stored
 // in Convex. Nothing the client sends can make it pass.
@@ -134,6 +135,10 @@ export const replayEvent = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
+    // A real event ID is far shorter. The bound keeps junk out of the index lookup.
+    if (args.eventId.length < 1 || args.eventId.length > EVENT_ID_MAX) {
+      throw appError("INVALID_INPUT");
+    }
     const event = await ctx.db
       .query("automationEvents")
       .withIndex("by_eventId", (q) => q.eq("eventId", args.eventId))
