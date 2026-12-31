@@ -57,7 +57,7 @@ flowchart LR
 
 ---
 
-## 2. Repository layout (planned)
+## 2. Repository layout
 
 ```text
 app/                    # Next.js routes: (public) landing, (app) tools/listings/requests/incoming/notifications, admin

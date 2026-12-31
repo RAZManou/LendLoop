@@ -4,8 +4,8 @@ This document explains, in plain language and in detail, **how every piece of Le
 
 `architecture.md` is the compact reference (tables, fields, indexes). This file is the story behind it.
 
-> **Implementation status:** everything below is the agreed **design**. Each section carries a status tag that is updated as code lands:
-> `📐 Designed` (not built yet) · `🧪 Implemented & tested` · `🔌 Verified end-to-end`.
+> **Implementation status:** everything below is built. Each section carries a status tag:
+> `🧪 Implemented & tested` (unit, Convex or browser tests) · `🔌 Verified end-to-end` (also run against the real n8n or the real Clerk and Convex).
 
 ---
 
@@ -37,7 +37,7 @@ This document explains, in plain language and in detail, **how every piece of Le
 
 ## 1. The big picture
 
-`📐 Designed`
+`🔌 Verified end-to-end` (the [demo script](./demo-script.md) walks through all of it)
 
 LendLoop is a small marketplace with three kinds of people:
 
@@ -65,7 +65,7 @@ The key design idea, in one sentence:
 
 ## 2. The four building blocks
 
-`📐 Designed`
+`🔌 Verified end-to-end`
 
 ### Next.js (the UI)
 
@@ -100,7 +100,7 @@ The key design idea, in one sentence:
 
 ## 3. Convex concepts you need
 
-`📐 Designed`
+`🧪 Implemented & tested`
 
 Convex has **five kinds of functions**. Choosing the right one is a big part of the design.
 
@@ -376,7 +376,7 @@ Result: **exactly one** approval wins. No locks are needed; serializable transac
 
 ## 8c. The vertical-slice page
 
-`🧪 Implemented & tested` (M2.4) for the backend read. The page itself is checked by hand: there are no browser tests until M5.1. It lives at `/slice` and stays as a developer walkthrough of the backend. The real screens are in §8d.
+`🧪 Implemented & tested` (M2.4) for the backend read. The page itself is checked by hand. It lives at `/slice` and stays as a developer walkthrough of the backend. The real screens are in §8d.
 
 **Why it exists:** it proves the whole chain from a real browser before the polished UI is built. Clerk sign-in, a Convex mutation, the state machine and the outbox row are all exercised by clicking.
 
@@ -397,7 +397,7 @@ Result: **exactly one** approval wins. No locks are needed; serializable transac
 
 ## 8d. The product screens: All tools, tool detail, request form
 
-`🧪 Implemented & tested` for the date rules (M3.1, unit tests). The screens themselves are checked by hand: there are no browser tests until M5.1. My listings, My requests, Incoming and Notifications are in §8e, and the admin screens in §8f.
+`🧪 Implemented & tested` for the date rules (M3.1, unit tests). The main flows are covered by the browser tests of M5.1b (§15, "Browser tests"), and the rest is checked by hand. My listings, My requests, Incoming and Notifications are in §8e, and the admin screens in §8f.
 
 **The shared pieces**
 
@@ -428,7 +428,7 @@ Result: **exactly one** approval wins. No locks are needed; serializable transac
 
 ## 8e. My listings, My requests, Incoming, Notifications
 
-`🧪 Implemented & tested` for the Convex side (`notifications.listMine` has RBAC tests) and the pure helpers (unit tests). The screens are checked by hand: there are no browser tests until M5.1.
+`🧪 Implemented & tested` for the Convex side (`notifications.listMine` has RBAC tests) and the pure helpers (unit tests). The screens are checked by hand, and the browser tests cover the sign-in gate (§15, "Browser tests").
 
 **One page per screen**, all wrapped in `SignedInGate`: `/listings`, `/requests`, `/incoming`, `/notifications`. Each shows loading, empty and error states. An error that a page does not catch falls to `app/error.tsx`, which shows the safe server message.
 
@@ -456,7 +456,7 @@ Result: **exactly one** approval wins. No locks are needed; serializable transac
 
 ## 8f. Admin screens and the accessibility pass
 
-`🧪 Implemented & tested` for the pure helper (`countPendingByTool`, unit tests) and the `admin.*` functions (RBAC tests since M2.3). The screens are checked by hand: there are no browser tests until M5.1.
+`🧪 Implemented & tested` for the pure helper (`countPendingByTool`, unit tests) and the `admin.*` functions (RBAC tests since M2.3). The screens are checked by hand, and the browser tests cover the sign-in gate (§15, "Browser tests").
 
 **One page, `/admin`**, wrapped in `SignedInGate` and then `AdminGate`. M3.3 changes no backend function: the screens call the `admin.*` functions of §8b. M5.3 added the Automation block below, with its two read queries.
 
@@ -807,7 +807,7 @@ Two details to remember when writing the real workflows:
 
 ## 15. Where secrets and configuration live
 
-`📐 Designed`
+`🧪 Implemented & tested` (the gitleaks scan runs in CI)
 
 | Value | Secret? | Lives in |
 |---|---|---|
@@ -828,7 +828,7 @@ Rules:
 - Exported n8n workflow JSON contains credential *references*, never values. The CI secret scan (see "Automated checks" below) reads those exports like any other committed file, so a real key in one is reported. It finds known key formats and secret-looking assignments, so it backs up the rule and does not replace reviewing the diff.
 - The GitHub repository is **public**, so `.env.example` holds placeholders only.
 
-The final list, with exact names, is maintained in the README once the code exists.
+The final list, with exact names and where each one is set, is in the README ("Environment variables").
 
 ### Automated checks (CI)
 

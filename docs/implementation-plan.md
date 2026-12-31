@@ -211,19 +211,21 @@ The thin vertical slice comes early: by the end of M2 a minimal page will let a 
 
 ### 8.1 Acceptance checklist (mapped to the assignment's quality gates)
 
-- [ ] **Public data:** anonymous response holds names/categories only (asserted on the exact object shape); private queries reject anonymous callers.
-- [ ] **Authentication:** signed-in and signed-out UIs work; Convex rejects a missing identity and an identity without a user row.
-- [ ] **Ownership/RBAC:** a user cannot edit or archive another user's tool, read unrelated loans, approve another lender's request, raise their own role or set the trusted flag.
-- [ ] **Tool lifecycle:** create, edit, list/filter and archive, with integrity safeguards.
-- [ ] **Borrowing:** valid request accepted. Invalid, reversed and past dates rejected. Self-borrow blocked. Overlap with an approved loan rejected. Concurrent conflicting approvals result in exactly one approved loan.
-- [ ] **Loan states:** approve, decline and return work. Invalid or unauthorized transitions are rejected. History is kept.
-- [ ] **Admin:** can view all loans, remove a listing (pending requests auto-declined, approved loans kept) and toggle trust. Ordinary users cannot.
-- [ ] **Webhook signing:** valid signature accepted. Missing, invalid, stale, tampered and replayed requests rejected, in both directions.
-- [ ] **Notifications:** correct recipient for each event type; duplicate write-back returns the earlier result; retry keeps the same eventId.
-- [ ] **Overdue:** only overdue loans returned; one reminder per loan per day; duplicate run creates nothing; returned loan skipped (including a return that lands between fetch and write-back).
-- [ ] **Failure recovery:** a temporary failure retries and recovers; a terminal failure is visible and replayable; the n8n error workflow is shown working.
-- [ ] **UX:** mobile layout, keyboard navigation, validation messages, loading/empty/error states.
-- [ ] **Secrets:** no secrets in Git, fixtures, workflow exports or logs; `.env.example` holds placeholders only.
+Ticked in M6.1 from a run on 2026-12-31: `npm test` (506 tests in 23 files), `node n8n/check-workflow-a.mjs` and `node n8n/check-workflow-b.mjs` (all checks passed, against n8n 3.7.6 and a fake Convex), `npm run test:e2e` (18 passed) and `npm run scan:secrets` (no leaks). The UX item is the only one left open.
+
+- [x] **Public data:** anonymous response holds names/categories only (asserted on the exact object shape); private queries reject anonymous callers.
+- [x] **Authentication:** signed-in and signed-out UIs work; Convex rejects a missing identity and an identity without a user row.
+- [x] **Ownership/RBAC:** a user cannot edit or archive another user's tool, read unrelated loans, approve another lender's request, raise their own role or set the trusted flag.
+- [x] **Tool lifecycle:** create, edit, list/filter and archive, with integrity safeguards.
+- [x] **Borrowing:** valid request accepted. Invalid, reversed and past dates rejected. Self-borrow blocked. Overlap with an approved loan rejected. Concurrent conflicting approvals result in exactly one approved loan.
+- [x] **Loan states:** approve, decline and return work. Invalid or unauthorized transitions are rejected. History is kept.
+- [x] **Admin:** can view all loans, remove a listing (pending requests auto-declined, approved loans kept) and toggle trust. Ordinary users cannot.
+- [x] **Webhook signing:** valid signature accepted. Missing, invalid, stale, tampered and replayed requests rejected, in both directions.
+- [x] **Notifications:** correct recipient for each event type; duplicate write-back returns the earlier result; retry keeps the same eventId.
+- [x] **Overdue:** only overdue loans returned; one reminder per loan per day; duplicate run creates nothing; returned loan skipped (including a return that lands between fetch and write-back).
+- [x] **Failure recovery:** a temporary failure retries and recovers; a terminal failure is visible and replayable; the n8n error workflow is shown working.
+- [ ] **UX:** mobile layout, keyboard navigation, validation messages, loading/empty/error states. *Checked by hand in M3.3, and the browser tests cover the skip link and the sign-in gates. Not re-verified in M6.1.*
+- [x] **Secrets:** no secrets in Git, fixtures, workflow exports or logs; `.env.example` holds placeholders only.
 
 ---
 
