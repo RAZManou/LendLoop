@@ -97,7 +97,8 @@ n8n/
 tests/
   unit/                 # dates, signing vectors, loanRules
   convex/               # convex-test: RBAC, state machine, outbox, endpoints
-  e2e/                  # Playwright
+e2e/                    # Playwright specs and support (sign-in helper, env gating)
+playwright.config.ts
 docs/
 docker-compose.yml  .env.example  .github/workflows/ci.yml
 ```

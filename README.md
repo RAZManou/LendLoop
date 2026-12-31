@@ -110,6 +110,7 @@ Stop with `docker compose down`. Add `-v` to also delete the n8n data volume.
 | Unit + Convex tests | `npm test` |
 | Production build | `npm run build` |
 | Secret scan of the Git history | `npm run scan:secrets` |
+| Browser tests (Playwright) | `npm run test:e2e` (see "End-to-end tests") |
 
 ### Environment variables
 
@@ -118,6 +119,8 @@ Stop with `docker compose down`. Add `-v` to also delete the n8n data volume.
 | `CONVEX_DEPLOYMENT`, `NEXT_PUBLIC_CONVEX_URL`, `NEXT_PUBLIC_CONVEX_SITE_URL` | `.env.local`, written by `npx convex dev` | No |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | `.env.local` | No (public by design) |
 | `CLERK_SECRET_KEY` | `.env.local` | **Yes** |
+| `E2E_LENDER_EMAIL`, `E2E_BORROWER_EMAIL`, `E2E_ADMIN_EMAIL` | `.env.local`, only for the authenticated browser tests | No (fictional demo users) |
+| `E2E_PORT` | Optional shell variable for `npm run test:e2e` (default 3000) | No |
 | `CLERK_FRONTEND_API_URL` | `.env.convex`, loaded into Convex by `npm run setup:convex-env` | No |
 | `N8N_ENCRYPTION_KEY`, `N8N_RUNNERS_AUTH_TOKEN` | `.env` for Docker Compose | **Yes** |
 
@@ -127,6 +130,31 @@ Stop with `docker compose down`. Add `-v` to also delete the n8n data volume.
 | `N8N_CONVEX_SITE_URL` | Optional shell variable for `scripts/setup-n8n.mjs` only | No |
 
 Without `N8N_TO_LENDLOOP_SECRET`, every `/automation/*` call answers `401`. Without `LENDLOOP_TO_N8N_SECRET` and `N8N_REQUEST_EVENTS_WEBHOOK_URL`, nothing is sent to n8n: outbox rows stay `pending`, and the rest of the app works. The demo walkthrough comes in M6.
+
+### End-to-end tests
+
+Playwright drives a real Chromium browser. The tests are in `e2e/`, and they come in two groups.
+
+| Group | Needs | Runs in CI? |
+|---|---|---|
+| `public.spec.ts`: the landing page, the skip link, no private navigation | Nothing | Yes (`e2e-public` job, on a production build with placeholder keys) |
+| `signed-out.spec.ts`: every private page asks to sign in | Real Clerk keys in `.env.local` | No |
+| `loan-flow.spec.ts` and `admin-access.spec.ts`: list, request, approve, return, archive, and admin access | Real Clerk keys and the three demo users | No |
+
+To run them all:
+
+1. Install the browser once: `npx playwright install chromium`.
+2. Start the dev services in another terminal: `npm run dev`. The tests reuse the server on port 3000. Set `E2E_PORT` to use another port, in which case Playwright starts its own server.
+3. For the authenticated flows, add the emails of your three Clerk demo users (lender, borrower, admin) to `.env.local`:
+   ```sh
+   E2E_LENDER_EMAIL=...
+   E2E_BORROWER_EMAIL=...
+   E2E_ADMIN_EMAIL=...
+   ```
+   No password is needed. `@clerk/testing` asks Clerk's backend, with `CLERK_SECRET_KEY`, for a one-time sign-in ticket for each email. The demo users must be in your Clerk **development** instance. Never point these tests at a production instance.
+4. Run `npm run test:e2e`. A test that cannot run (missing keys or emails) is reported as skipped, never as passed.
+
+The flow creates one tool with a unique `E2E post hole digger …` name, borrows it, then marks the loan returned and archives the tool. If a run stops halfway, that fictional tool stays in your local data.
 
 ### Try the signed endpoints (M4.1)
 
