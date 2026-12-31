@@ -30,10 +30,10 @@ jobs:
       - run: npm test
       - run: npm run build
         env:
-          # Public placeholders: the build only needs them to exist. The Clerk
-          # value is the publishable-key format and points at no real instance.
+          # Public placeholders: the build only needs them to exist. They are
+          # the same placeholder as .env.example, and point at nothing real.
           NEXT_PUBLIC_CONVEX_URL: http://127.0.0.1:3210
-          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_ZXhhbXBsZS5jbGVyay5hY2NvdW50cy5kZXYk
+          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_replace_me
 
   secret-scan:
     runs-on: ubuntu-latest
