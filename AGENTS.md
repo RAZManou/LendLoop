@@ -85,8 +85,9 @@ Hard rules:
 | Lint | `npm run lint` |
 | Type check | `npm run typecheck` |
 | Unit + Convex tests | `npm test` |
-| Production build | `npm run build` |
-| E2E (needs dev services and Clerk test keys) | `npm run test:e2e` (added in M5.1) |
+| Production build | `npm run build` (needs `NEXT_PUBLIC_CONVEX_URL` and `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, set by `.env.local` locally and by placeholders in CI) |
+| Secret scan (Git history, workflow exports included) | `npm run scan:secrets` (downloads a pinned gitleaks on first run) |
+| E2E (needs dev services and Clerk test keys) | `npm run test:e2e` (added in M5.1b) |
 | n8n | `docker compose up -d` (needs a `.env`, see `.env.example`) |
 | n8n integration spike | `node n8n/spike/run-spike.mjs` (stack must be up) |
 | Load secrets + the three workflows into n8n | `node scripts/setup-n8n.mjs` (stack must be up, secrets in `.env.convex`) |

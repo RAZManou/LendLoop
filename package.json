@@ -12,7 +12,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "setup:convex-env": "convex env set --force --from-file .env.convex"
+    "setup:convex-env": "convex env set --force --from-file .env.convex",
+    "scan:secrets": "bash scripts/scan-secrets.sh"
   },
   "dependencies": {
     "@clerk/nextjs": "7.15.3",

@@ -5,9 +5,9 @@
 
 ## Current status
 
-- **Current milestone:** M4 done (signed endpoints, outbox delivery, Workflow A, Workflow B, error workflow). M5 is next.
-- **Next step:** run `/mnext`. It will propose **M5.1** (Playwright flows, GitHub Actions CI, secret scan). It may also propose a small item for an admin screen that lists failure reports and replays failed events, which no screen offers yet.
-- **Waiting on the owner:** nothing.
+- **Current milestone:** M5 in progress. M5.1a (CI and secret scan) is done. M5.1b (Playwright) is next.
+- **Next step:** run `/mnext`. It will propose **M5.1b** (Playwright flows). It may also propose a small item for an admin screen that lists failure reports and replays failed events, which no screen offers yet.
+- **Waiting on the owner:** nothing now. For M5.1b, the authenticated flows need Clerk testing tokens, and `/mnext` will give the exact steps.
 
 ## Work items
 
@@ -30,8 +30,9 @@ Milestones from `docs/implementation-plan.md` §8, split into PR-sized items.
 | M4.1 | Signing library + test vectors; signed `/automation/*` HTTP endpoints + contract tests | M1.2, M2.3 | ✅ Done | [PR #12](https://github.com/RAZManou/LendLoop/pull/12) |
 | M4.2 | Outbox delivery action, retry/backoff, recovery cron, replay; **Workflow A** export | M4.1 | ✅ Done | [PR #13](https://github.com/RAZManou/LendLoop/pull/13) |
 | M4.3 | **Workflow B** (daily overdue) + **error workflow**; fault injection; end-to-end verification in a clean n8n | M4.2 | ✅ Done | [PR #14](https://github.com/RAZManou/LendLoop/pull/14) |
-| M5.1 | Playwright flows; GitHub Actions CI; secret scan | M3.3, M4.3 | ⏳ To do | |
-| M5.2 | Security review pass; optional per-loan activity timeline (O1) | M5.1 | ⏳ To do | |
+| M5.1a | GitHub Actions CI (lint, typecheck, tests, build); gitleaks secret scan of the history and workflow exports | M3.3, M4.3 | ✅ Done | [PR #15](https://github.com/RAZManou/LendLoop/pull/15) |
+| M5.1b | Playwright flows (public page in CI, authenticated flows credential-gated) | M5.1a | ⏳ To do | |
+| M5.2 | Security review pass; optional per-loan activity timeline (O1) | M5.1b | ⏳ To do | |
 | M6.1 | README (setup, env vars, security, production notes), final verification, demo script, interview Q&A | M5.2 | ⏳ To do | |
 
 ## Decisions log
@@ -63,6 +64,8 @@ Milestones from `docs/implementation-plan.md` §8, split into PR-sized items.
 
 | 2026-12-31 | M4.3: no Convex failure switch (`LENDLOOP_FAULT_INJECTION`). The checks use a fake Convex that fails on demand, and Workflow B is started with `n8n execute` (a production-style run, so the Error Trigger fires). Plan, contract and how-it-works updated |
 | 2026-12-31 | M4.3: a loan that fails in Workflow B does not stop the others. The run fails once at the end, so the error workflow fires once per run. The error workflow must be published, and `setup-n8n.mjs` does it. Open point: no screen lists `workflowFailures` or offers replay. Propose it as its own item |
+| 2026-12-31 | M5.1 split into M5.1a (CI and secret scan, no credentials) and M5.1b (Playwright, needs Clerk testing tokens). Owner approved the split and the new tool: gitleaks 8.30.1, pinned with its SHA-256 |
+| 2026-12-31 | M5.1a: the secret scan reads the Git history, so a finding in a pushed commit stays. One fake CI placeholder was reviewed and listed by fingerprint in `.gitleaksignore`. The scan does not cover uncommitted files, because `.env.local` holds real keys and is gitignored |
 
 ## Owner setup checklist
 
