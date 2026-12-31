@@ -5,8 +5,8 @@
 
 ## Current status
 
-- **Current milestone:** M5 in progress. M5.1a (CI and secret scan) and M5.1b (Playwright) are done. M5.2 (security review) is next.
-- **Next step:** run `/mnext`. It will propose **M5.2**. It may also propose a small item for an admin screen that lists failure reports and replays failed events, which no screen offers yet.
+- **Current milestone:** M5 in progress. M5.1a, M5.1b and M5.3 (admin screen for failed events and workflow failures) are done. M5.2 (security review) is still to do on `main` until PR #17 is merged, then M6.1.
+- **Next step:** merge PR #17 (M5.2) and PR #18 (M5.3), then run `/mnext`. It will propose **M6.1** (README, final verification, demo script, interview Q&A). Both PRs edit this file, so the second merge needs a small conflict fix here, and #17's public-surface allowlist test needs the two new `admin.*` queries.
 - **Waiting on the owner:** add `E2E_LENDER_EMAIL`, `E2E_BORROWER_EMAIL` and `E2E_ADMIN_EMAIL` (the three Clerk dev demo users) to `.env.local` and run `npm run test:e2e`. The authenticated flows were written but have not run yet, so this is their first real run.
 
 ## Work items
@@ -33,6 +33,7 @@ Milestones from `docs/implementation-plan.md` §8, split into PR-sized items.
 | M5.1a | GitHub Actions CI (lint, typecheck, tests, build); gitleaks secret scan of the history and workflow exports | M3.3, M4.3 | ✅ Done | [PR #15](https://github.com/RAZManou/LendLoop/pull/15) |
 | M5.1b | Playwright flows (public page in CI, authenticated flows credential-gated) | M5.1a | ✅ Done | [PR #16](https://github.com/RAZManou/LendLoop/pull/16) |
 | M5.2 | Security review pass; optional per-loan activity timeline (O1) | M5.1b | ⏳ To do | |
+| M5.3 | Admin screen: workflow failure reports, failed events, replay | M4.3, M3.3 | ✅ Done | [PR #18](https://github.com/RAZManou/LendLoop/pull/18) |
 | M6.1 | README (setup, env vars, security, production notes), final verification, demo script, interview Q&A | M5.2 | ⏳ To do | |
 
 ## Decisions log
@@ -67,6 +68,7 @@ Milestones from `docs/implementation-plan.md` §8, split into PR-sized items.
 | 2026-12-31 | M5.1 split into M5.1a (CI and secret scan, no credentials) and M5.1b (Playwright, needs Clerk testing tokens). Owner approved the split and the new tool: gitleaks 8.30.1, pinned with its SHA-256 |
 | 2026-12-31 | M5.1a: the secret scan reads the Git history, so a finding in a pushed commit stays. One fake CI placeholder was reviewed and listed by fingerprint in `.gitleaksignore`. The scan does not cover uncommitted files, because `.env.local` holds real keys and is gitignored |
 | 2026-12-31 | M5.1b: `@clerk/testing` 2.3.22 added (owner approved). Sign-in uses a one-time ticket for the demo email, so no test password exists. CI runs only the public tests (option a): they need no Convex or Clerk, on a build with a well-formed `pk_live_` fake key made at run time, because Clerk's middleware rejects a malformed key and redirects on a `pk_test_` one. Authenticated flows stay local, and skip with a reason when keys or emails are missing |
+| 2026-12-31 | M5.3: two read queries added, `admin.listFailedEvents` and `admin.listWorkflowFailures` (admin only, newest 50, no recipient or loan). The Replay button reuses `admin.replayEvent` unchanged |
 
 ## Owner setup checklist
 
