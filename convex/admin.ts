@@ -6,9 +6,12 @@ import { appError } from "./lib/errors";
 import { loanView, toLoanView } from "./lib/loanView";
 import { todayUtc } from "./lib/loanRules";
 import { insertOutboxEvent } from "./lib/outbox";
-import { loanStatus, userRole } from "./lib/validators";
+import { automationEventType, loanStatus, userRole } from "./lib/validators";
 
 const ADMIN_LIST_LIMIT = 100;
+// The automation screen shows the newest rows only. A failure is rare, and a
+// longer list would hide the ones that need action now.
+const FAILURE_LIST_LIMIT = 50;
 // One run declines at most this many requests. A tool has at most one pending
 // request per borrower, so the cap is never reached in practice, and running
 // the function again continues where it stopped.
@@ -122,6 +125,65 @@ export const removeListing = mutation({
       await insertOutboxEvent(ctx, "loan.declined", loan, loan.borrowerId, now);
     }
     return { declined: pending.length };
+  },
+});
+
+// Terminal outbox failures, for the admin automation screen. Only what the
+// screen needs: the event ID is a correlation ID (it is the argument of
+// `replayEvent`), and the recipient and loan are left out on purpose.
+export const listFailedEvents = query({
+  args: {},
+  returns: v.array(
+    v.object({
+      eventId: v.string(),
+      type: automationEventType,
+      attempts: v.number(),
+      lastAttemptAt: v.optional(v.number()),
+      lastError: v.optional(v.object({ code: v.string(), message: v.string() })),
+      occurredAt: v.number(),
+    }),
+  ),
+  handler: async (ctx) => {
+    await requireAdmin(ctx);
+    const events = await ctx.db
+      .query("automationEvents")
+      .withIndex("by_state_nextAttemptAt", (q) => q.eq("state", "failed"))
+      .order("desc")
+      .take(FAILURE_LIST_LIMIT);
+    return events.map((event) => ({
+      eventId: event.eventId,
+      type: event.type,
+      attempts: event.attempts,
+      lastAttemptAt: event.lastAttemptAt,
+      lastError: event.lastError,
+      occurredAt: event.occurredAt,
+    }));
+  },
+});
+
+// Reports from the n8n error workflow. They were sanitized when they were
+// written, and the projection drops the document ID anyway.
+export const listWorkflowFailures = query({
+  args: {},
+  returns: v.array(
+    v.object({
+      workflowName: v.string(),
+      executionId: v.string(),
+      lastNode: v.string(),
+      message: v.string(),
+      occurredAt: v.number(),
+    }),
+  ),
+  handler: async (ctx) => {
+    await requireAdmin(ctx);
+    const failures = await ctx.db.query("workflowFailures").withIndex("by_occurredAt").order("desc").take(FAILURE_LIST_LIMIT);
+    return failures.map((failure) => ({
+      workflowName: failure.workflowName,
+      executionId: failure.executionId,
+      lastNode: failure.lastNode,
+      message: failure.message,
+      occurredAt: failure.occurredAt,
+    }));
   },
 });
 
