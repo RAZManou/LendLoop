@@ -85,7 +85,7 @@ Hard rules:
 | Lint | `npm run lint` |
 | Type check | `npm run typecheck` |
 | Unit + Convex tests | `npm test` |
-| Production build | `npm run build` (needs `NEXT_PUBLIC_CONVEX_URL` and `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, set by `.env.local` locally and by placeholders in CI) |
+| Production build | `npm run build` (needs `NEXT_PUBLIC_CONVEX_URL` and `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, set by `.env.local` locally and by placeholders in CI, and network access for `next/font` to fetch the font) |
 | Secret scan (Git history, workflow exports included) | `npm run scan:secrets` (downloads a pinned gitleaks on first run) |
 | E2E (public tests need nothing; the authenticated flows need `npm run dev`, real Clerk keys and the demo emails, otherwise they skip) | `npm run test:e2e` |
 | n8n | `docker compose up -d` (needs a `.env`, see `.env.example`) |

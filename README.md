@@ -132,7 +132,7 @@ Stop with `docker compose down`. Add `-v` to also delete the n8n data volume.
 | Lint | `npm run lint` |
 | Type check | `npm run typecheck` |
 | Unit + Convex tests | `npm test` |
-| Production build | `npm run build` |
+| Production build | `npm run build` (needs network access: `next/font` downloads the Plus Jakarta Sans files once and serves them from the app) |
 | Secret scan of the Git history | `npm run scan:secrets` |
 | Browser tests (Playwright) | `npm run test:e2e` (see "End-to-end tests") |
 
