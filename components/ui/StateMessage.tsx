@@ -24,6 +24,17 @@ export function EmptyMessage({ children, action }: { children: ReactNode; action
   );
 }
 
+// The outcome of a form or a button, under it. A success is a `status` and a
+// failure an `alert`, so screen readers announce both.
+export function ResultMessage({ ok, children }: { ok: boolean; children: ReactNode }) {
+  return (
+    <p role={ok ? "status" : "alert"} className={`flex items-start gap-1.5 text-sm ${ok ? "text-accent-700" : "text-red-700"}`}>
+      <Icon name={ok ? "check" : "x"} className="mt-0.5 size-4" />
+      <span>{children}</span>
+    </p>
+  );
+}
+
 export function ErrorMessage({ children }: { children: ReactNode }) {
   return (
     <p role="alert" className="flex items-start gap-2 rounded-card border border-red-200 bg-red-50 p-4 text-red-800">

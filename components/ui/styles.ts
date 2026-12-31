@@ -22,3 +22,10 @@ export const cardClass = "rounded-card border border-stone-200 bg-white shadow-c
 export const interactiveCardClass = `${cardClass} transition duration-200 ease-soft hover:border-stone-300 hover:shadow-card-hover motion-safe:hover:-translate-y-0.5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700`;
 
 export const badgeClass = "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-sm font-medium ring-1 ring-inset";
+
+// A label that wraps its field, and the short hint under a field. The hint
+// sits outside the label (linked with `aria-describedby`), so the field's
+// accessible name stays its label alone.
+export const labelClass = "flex flex-col gap-1 text-sm font-medium text-stone-800";
+
+export const hintClass = "text-xs text-stone-600";
