@@ -5,8 +5,8 @@
 
 ## Current status
 
-- **Current milestone:** M7 (design). M7.1 (design foundation) is done and merged (PR #21). M7.2 and M7.3 are to do.
-- **Next step:** run `/mnext`. It will propose **M7.2** (design of the product screens). Other proposals for later: the `ws` advisories (a `convex` dependency item), a CSP `script-src` with nonces, rate limiting, and the optional activity timeline O1. Run `/mnext` to propose one.
+- **Current milestone:** M7 (design). M7.1 (design foundation, PR #21) and M7.2 (product screens, PR #22) are done and merged. M7.3 is to do.
+- **Next step:** run `/mnext`. It will propose **M7.3** (Admin screens and the final design pass). Other proposals for later: the `ws` advisories (a `convex` dependency item), a CSP `script-src` with nonces, rate limiting, and the optional activity timeline O1. Run `/mnext` to propose one.
 - **Waiting on the owner:** follow the README in a fresh directory with your Clerk keys (the one check that was not run), and follow `docs/demo-script.md` by hand.
 
 ## Work items
@@ -36,7 +36,7 @@ Milestones from `docs/implementation-plan.md` §8, split into PR-sized items.
 | M5.3 | Admin screen: workflow failure reports, failed events, replay | M4.3, M3.3 | ✅ Done | [PR #18](https://github.com/RAZManou/LendLoop/pull/18) |
 | M6.1 | README (setup, env vars, security, production notes), final verification, demo script, interview Q&A | M5.2, M5.3 | ✅ Done | [PR #19](https://github.com/RAZManou/LendLoop/pull/19) |
 | M7.1 | Design foundation: color, type and spacing tokens, logo and favicon, new header and footer, landing page with a hero and a short "how it works" for new visitors, shared UI pieces (buttons, cards, badges, empty states) with hover and focus animations | M6.1 | ✅ Done | [PR #21](https://github.com/RAZManou/LendLoop/pull/21) |
-| M7.2 | Design of the product screens: All tools, tool detail and request form, My listings, My requests, Incoming, Notifications. Icons, cards, status badges, hover animations, and short help texts on every screen and form | M7.1 | ⏳ To do | |
+| M7.2 | Design of the product screens: All tools, tool detail and request form, My listings, My requests, Incoming, Notifications. Icons, cards, status badges, hover animations, and short help texts on every screen and form | M7.1 | ✅ Done | [PR #22](https://github.com/RAZManou/LendLoop/pull/22) |
 | M7.3 | Design of Admin and the final pass: Admin screens, error and loading states, `prefers-reduced-motion`, contrast and keyboard check, mobile layout, performance check (bundle size, images, fonts), README and demo script screenshots or wording updated | M7.2 | ⏳ To do | |
 
 ### M7 — Design (added 2026-12-31, after the original plan)
