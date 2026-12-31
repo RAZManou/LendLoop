@@ -24,6 +24,7 @@ This document explains, in plain language and in detail, **how every piece of Le
    - [8d. The product screens: All tools, tool detail, request form](#8d-the-product-screens-all-tools-tool-detail-request-form)
    - [8e. My listings, My requests, Incoming, Notifications](#8e-my-listings-my-requests-incoming-notifications)
    - [8f. Admin screens and the accessibility pass](#8f-admin-screens-and-the-accessibility-pass)
+   - [8g. The look: design tokens and shared UI pieces](#8g-the-look-design-tokens-and-shared-ui-pieces)
 9. [Automation part 1: the outbox](#9-automation-part-1-the-outbox)
 10. [Automation part 2: signing requests (HMAC v1)](#10-automation-part-2-signing-requests-hmac-v1)
 11. [Workflow A: request notifications, step by step](#11-workflow-a-request-notifications-step-by-step)
@@ -220,9 +221,13 @@ The full matrix is in `implementation-plan.md` §6.
 
 ## 6. The public landing page
 
-`🧪 Implemented & tested` (M1.1, polished in M3.1)
+`🧪 Implemented & tested` (M1.1, polished in M3.1, redesigned in M7.1)
 
-The landing page (`app/page.tsx` → `components/PublicToolList.tsx`) shows a sign-in button to visitors and a "Browse all tools" link to signed-in users. The list itself calls **one dedicated public query**, `tools.listPublicAvailable`, which:
+The landing page (`app/page.tsx` → `components/PublicToolList.tsx`) has three parts:
+
+- **A hero:** what LendLoop is, a sign-in button and a "See how it works" link for visitors, and "Browse all tools" and "List a tool" for signed-in users.
+- **"How it works":** three steps (list a tool, request dates, borrow and bring it back), so a new visitor gets the idea before signing in. It is plain text in the page: no query.
+- **"Available tools":** the public list described below. The list itself calls **one dedicated public query**, `tools.listPublicAvailable`, which:
 
 1. Reads active tools through the `by_status` index, newest first, capped at 50 results.
 2. Keeps only tools that are **available today** (see §8). Tools that are on loan or overdue today are left out.
@@ -474,6 +479,33 @@ Result: **exactly one** approval wins. No locks are needed; serializable transac
 - **Shared loading and empty messages** on the landing page too, so the states look and sound the same everywhere.
 - **Mobile.** Lists are one column and become two from the `sm` breakpoint. The header, nav and form rows wrap. The dialog is at most the screen width minus 2rem.
 - **Already in place:** status told by icon and word, never color alone. The native `<dialog>` traps focus. Every control has a visible focus outline.
+
+## 8g. The look: design tokens and shared UI pieces
+
+`🧪 Implemented & tested` (M7.1). The browser tests still pass on the new look. Contrast was checked by computing the color ratios, and the rest by hand.
+
+M7 changes only the frontend. No Convex function, schema or automation contract changed.
+
+- **Design tokens** live in `app/globals.css`, in Tailwind's `@theme` block. Tailwind turns each one into utilities: `--color-brand-700` becomes `bg-brand-700`, `text-brand-700`, and so on.
+  - **Terracotta** (`brand-*`) is the main color: primary buttons, the logo, the current page in the nav.
+  - **Sage** (`accent-*`) is the one accent: the "how it works" icons and the "Available" and "Approved" badges.
+  - The neutrals are still Tailwind's stone scale.
+  - There are also a large heading size (`text-display`), a card radius and two card shadows.
+- **Contrast.** The text color pairs were checked against WCAG AA (at least 4.5:1). For example, white on `brand-700` is 6.4:1. The ratios are in a comment next to the tokens.
+- **No new library.** The font is the operating system's own (a system font stack), so nothing is downloaded and the CSP needs no change. The logo (`components/ui/Logo.tsx`), the favicon (`app/icon.svg`, which Next.js links automatically) and the icons (`components/ui/Icon.tsx`) are hand-drawn inline SVG. Icons are always `aria-hidden`, because the text next to them already says what they mean.
+- **Shared pieces** (`components/ui/`):
+  - `styles.ts` holds the class strings for buttons, fields, links, cards, interactive cards and badges. Every screen then looks and focuses the same way, and a change in one place changes every screen.
+  - `StateMessage.tsx` holds the loading, empty and error messages. `EmptyMessage` takes an optional `action` (the next step, for example a link), which M7.2 uses on the product screens.
+  - The status badges now use SVG icons instead of emoji, which looked different on every system. They still show an icon **and** a word.
+- **Header and footer.**
+  - The header is sticky. The skip link sits above it (`z-30` vs `z-20`), and `scroll-padding-top` keeps anchor jumps from landing under it.
+  - The current nav item is underlined as well as colored, so it does not rely on color alone.
+  - The footer says the data is fictional and links to the source code.
+  - The page content sits in a `flex-1` wrapper, so the footer stays at the bottom of short pages.
+- **Motion with restraint.**
+  - Hover and focus changes are short transitions (150–300 ms).
+  - Anything that moves (a card lifting, the logo turning, the arrow sliding) uses Tailwind's `motion-safe:` variant, so it never runs when the operating system asks for reduced motion.
+  - As a safety net, a `prefers-reduced-motion` rule in `globals.css` makes every remaining transition and animation instant.
 
 ---
 
