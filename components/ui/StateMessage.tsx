@@ -1,22 +1,34 @@
 import type { ReactNode } from "react";
+import { Icon } from "@/components/ui/Icon";
 
 // One look for the loading, empty and error states of every screen.
 export function LoadingMessage({ children = "Loading…" }: { children?: ReactNode }) {
   return (
-    <p role="status" className="text-stone-500">
+    <p role="status" className="flex items-center gap-2 text-stone-500">
+      <span className="size-2 rounded-full bg-brand-400 motion-safe:animate-pulse" aria-hidden="true" />
       {children}
     </p>
   );
 }
 
-export function EmptyMessage({ children }: { children: ReactNode }) {
-  return <p className="rounded-lg border border-dashed border-stone-300 p-6 text-center text-stone-600">{children}</p>;
+// `action` is the next step (usually a link or a button), shown under the text.
+export function EmptyMessage({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-3 rounded-card border border-dashed border-stone-300 bg-white/60 p-8 text-center text-stone-600">
+      <span className="rounded-full bg-brand-50 p-2.5 text-brand-700">
+        <Icon name="inbox" className="size-5" />
+      </span>
+      <p className="max-w-prose">{children}</p>
+      {action}
+    </div>
+  );
 }
 
 export function ErrorMessage({ children }: { children: ReactNode }) {
   return (
-    <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-800">
-      {children}
+    <p role="alert" className="flex items-start gap-2 rounded-card border border-red-200 bg-red-50 p-4 text-red-800">
+      <Icon name="alert" className="mt-0.5 size-4" />
+      <span>{children}</span>
     </p>
   );
 }
