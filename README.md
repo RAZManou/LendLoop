@@ -228,6 +228,23 @@ The full list is in [the implementation plan](docs/implementation-plan.md) §10.
 - **The optional activity timeline (O1) was not built.**
 - **The `/slice` page** is a developer walkthrough left in place on purpose.
 
+## Verification status
+
+What was run on 2026-12-31, on the commit that added this section, and what was not.
+
+| Check | Result |
+|---|---|
+| `npm run lint`, `npm run typecheck` | Passed |
+| `npm test` | Passed: 506 tests in 23 files |
+| `npm run build` | Passed |
+| `npm run scan:secrets` | Passed: 74 commits scanned, no leaks |
+| `node n8n/check-workflow-a.mjs` and `node n8n/check-workflow-b.mjs` | Passed (25 and 31 checks) against n8n 3.7.6 and a fake Convex |
+| `npm run test:e2e` | Passed: 18 tests, with real Clerk dev keys and the three demo users. This was their first real run |
+| Clean clone: `npm ci`, lint, typecheck, tests and build, with placeholder keys | Passed |
+| Clean clone: the full setup (Clerk keys, local Convex, n8n) | **Not run.** It needs real Clerk keys, and every setup step was run before on the main checkout while the README was written. Follow the steps above and tell me where they break |
+| Hand test of the demo script, including the 43-minute terminal failure | **Not run** by the author of this change. The check scripts cover the same cases without the wait |
+| Mobile layout | Checked by hand in M3.3, not re-checked here |
+
 ## Production notes
 
 This is a local demo. To run it for real:
