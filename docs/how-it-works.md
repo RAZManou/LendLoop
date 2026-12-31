@@ -836,7 +836,24 @@ The final list, with exact names, is maintained in the README once the code exis
 - **`.gitleaksignore`** lists one reviewed finding by fingerprint: the first push of `ci.yml` used a fake Clerk key as the build placeholder. History is not rewritten, so that commit stays and the finding is acknowledged. CI now uses the `.env.example` placeholder, which the scan does not flag.
 - GitHub actions are pinned to a commit SHA, with the tag in a comment.
 
-Browser tests (Playwright) are not part of CI yet. They come in M5.1b.
+### Browser tests (Playwright)
+
+`🧪 Implemented & tested` (M5.1b). The tests in `e2e/` open a real Chromium browser against the running app, which checks what no unit test can: that the pages render, that the sign-in gates hold, and that a whole loan works through the screens.
+
+**Which tests run is decided by what the environment has.** `e2e/support/env.ts` checks for real Clerk keys (not the `replace_me` placeholders) and for the three demo emails. A test that cannot run is *skipped*, so it is never reported as passed.
+
+| File | What it checks | Needs |
+|---|---|---|
+| `public.spec.ts` | The landing page heading and the "Available tools" section, the skip link as first tab stop, no private navigation for an anonymous visitor | Nothing. **CI runs it** |
+| `signed-out.spec.ts` | Every private page (`/tools`, `/listings`, `/requests`, `/incoming`, `/notifications`, `/admin`) says "Sign in to see this page." | Real Clerk keys |
+| `loan-flow.spec.ts` | The lender lists a tool, the borrower requests it, the lender approves, the borrower sees "Approved" and the outbox row, then the lender marks it returned and archives it | Real keys and the demo emails |
+| `admin-access.spec.ts` | A regular user has no Admin link and is refused on `/admin`. An admin sees the screens | Real keys and the demo emails |
+
+**Signing in without a password.** `@clerk/testing` calls Clerk's backend with `CLERK_SECRET_KEY` and asks for a one-time *sign-in ticket* for the user's email. The browser then signs in with that ticket, so no password is stored in the tests. A Clerk *testing token* lets these requests past Clerk's bot protection. Each role gets its own browser context, so the lender and the borrower never share cookies.
+
+**Why CI only runs the public tests.** The `e2e-public` job builds the app with placeholders and starts it with `next start`. There is no Convex backend and no Clerk instance, so the page can only show what it renders by itself: the heading, the skip link and the tool list's loading state. Clerk's middleware refuses a malformed key, and a `pk_test_` key makes it redirect to the Clerk domain for a handshake. So the job builds a well-formed `pk_live_` key at run time from a reserved `.test` domain, which never resolves. It is not a secret and it is not written in the repository. Authenticated flows in CI would need real Clerk keys as repository secrets, and the repository is public, so they stay a local check.
+
+**What these tests do not replace.** The browser hides buttons, and that is UX. That a stranger cannot approve someone else's loan, or call `admin.*`, is proved by the Convex tests in `npm test`.
 
 ---
 
