@@ -833,6 +833,7 @@ The final list, with exact names, is maintained in the README once the code exis
 - **`checks` job:** `npm ci`, lint, typecheck, `npm test`, then `npm run build`. The build needs two public values to exist (`NEXT_PUBLIC_CONVEX_URL` and `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`). CI gives it placeholders that point at nothing. Convex and Clerk are not called during the build.
 - **`secret-scan` job:** `npm run scan:secrets` runs [gitleaks](https://github.com/gitleaks/gitleaks) over the whole Git history (the checkout uses `fetch-depth: 0`), which includes the n8n workflow exports and `.env.example`. The version and the SHA-256 of the download are pinned in `scripts/scan-secrets.sh`, so the local run and CI use the same binary. Findings are printed redacted, because the CI log of a public repository is public.
 - **The allowlist** (`.gitleaks.toml`) has one narrow rule. Code that *reads* a secret from an env object (`secret = env.N8N_TO_LENDLOOP_SECRET`) looks like an assignment to the default `generic-api-key` rule, so that exact shape is ignored. A literal value assigned to a variable is still reported.
+- **`.gitleaksignore`** lists one reviewed finding by fingerprint: the first push of `ci.yml` used a fake Clerk key as the build placeholder. History is not rewritten, so that commit stays and the finding is acknowledged. CI now uses the `.env.example` placeholder, which the scan does not flag.
 - GitHub actions are pinned to a commit SHA, with the tag in a comment.
 
 Browser tests (Playwright) are not part of CI yet. They come in M5.1b.
