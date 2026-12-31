@@ -5,7 +5,7 @@ import { Authenticated, AuthLoading, Unauthenticated, useQuery } from "convex/re
 import type { ReactNode } from "react";
 import { LoadingMessage } from "@/components/ui/StateMessage";
 import { api } from "@/convex/_generated/api";
-import { buttonClass } from "@/components/ui/styles";
+import { buttonClass, cardClass } from "@/components/ui/styles";
 
 // Private screens render their content only for a signed-in user whose
 // `users` row exists. The header's `CurrentUser` creates that row right after
@@ -18,7 +18,7 @@ export function SignedInGate({ children }: { children: ReactNode }) {
         <LoadingMessage />
       </AuthLoading>
       <Unauthenticated>
-        <div className="rounded-lg border border-stone-200 bg-white p-6">
+        <div className={`${cardClass} p-6`}>
           <p className="text-stone-700">Sign in to see this page.</p>
           <SignInButton mode="modal">
             <button type="button" className={`mt-4 ${buttonClass}`}>
