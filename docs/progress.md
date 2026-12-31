@@ -5,9 +5,9 @@
 
 ## Current status
 
-- **Current milestone:** M6 done and merged (PR #19), so the original plan is complete. M7 (design) is added, with three items, none started.
-- **Next step:** run `/mnext`. It will propose **M7.1** (design foundation). Other proposals for later: the `ws` advisories (a `convex` dependency item), a CSP `script-src` with nonces, rate limiting, and the optional activity timeline O1. Run `/mnext` to propose one.
-- **Waiting on the owner:** follow the README in a fresh directory with your Clerk keys (the one check that was not run), and follow `docs/demo-script.md` by hand.
+- **Current milestone:** M7 (design). M7.1 (design foundation) is done and merged (PR #21). M7.2 and M7.3 are to do.
+- **Next step:** run `/mnext`. It will propose **M7.2** (design of the product screens). Other proposals for later: the `ws` advisories (a `convex` dependency item), a CSP `script-src` with nonces, rate limiting, and the optional activity timeline O1. Run `/mnext` to propose one.
+- **Waiting on the owner:** test and merge PR #21. Then follow the README in a fresh directory with your Clerk keys (the one check that was not run), and follow `docs/demo-script.md` by hand.
 
 ## Work items
 
@@ -35,7 +35,7 @@ Milestones from `docs/implementation-plan.md` §8, split into PR-sized items.
 | M5.2 | Security review pass (the optional activity timeline O1 was not done) | M5.1b | ✅ Done | [PR #17](https://github.com/RAZManou/LendLoop/pull/17) |
 | M5.3 | Admin screen: workflow failure reports, failed events, replay | M4.3, M3.3 | ✅ Done | [PR #18](https://github.com/RAZManou/LendLoop/pull/18) |
 | M6.1 | README (setup, env vars, security, production notes), final verification, demo script, interview Q&A | M5.2, M5.3 | ✅ Done | [PR #19](https://github.com/RAZManou/LendLoop/pull/19) |
-| M7.1 | Design foundation: color, type and spacing tokens, logo and favicon, new header and footer, landing page with a hero and a short "how it works" for new visitors, shared UI pieces (buttons, cards, badges, empty states) with hover and focus animations | M6.1 | ⏳ To do | |
+| M7.1 | Design foundation: color, type and spacing tokens, logo and favicon, new header and footer, landing page with a hero and a short "how it works" for new visitors, shared UI pieces (buttons, cards, badges, empty states) with hover and focus animations | M6.1 | ✅ Done | [PR #21](https://github.com/RAZManou/LendLoop/pull/21) |
 | M7.2 | Design of the product screens: All tools, tool detail and request form, My listings, My requests, Incoming, Notifications. Icons, cards, status badges, hover animations, and short help texts on every screen and form | M7.1 | ⏳ To do | |
 | M7.3 | Design of Admin and the final pass: Admin screens, error and loading states, `prefers-reduced-motion`, contrast and keyboard check, mobile layout, performance check (bundle size, images, fonts), README and demo script screenshots or wording updated | M7.2 | ⏳ To do | |
 
@@ -87,6 +87,7 @@ Rules for the three items:
 | 2026-12-31 | M5.2: security headers added (CSP without `script-src`, because a strict one needs nonces and Clerk tuning). A guard test lists the public Convex functions (24 then, 26 after M5.3). `npm audit` shows 4 `ws` advisories through `convex`, and the suggested fix is a downgrade, so it is not applied: a dependency change is its own item. O1 (activity timeline) is not done. M5.3 added for the admin failures screen, and M6.1 now depends on it |
 | 2026-12-31 | M5.3: two read queries added, `admin.listFailedEvents` and `admin.listWorkflowFailures` (admin only, newest 50, no recipient or loan). The Replay button reuses `admin.replayEvent` unchanged |
 | 2026-12-31 | M6.1: verification run. Passed: lint, typecheck, 506 tests, build, secret scan, both fault-injection checks, 18 browser tests (the authenticated flows ran for the first time), and a clean clone with `npm ci`, lint, typecheck, tests and build. Not run: the full setup in a fresh directory (needs real Clerk keys), and the demo script by hand. Acceptance checklist ticked except UX |
+| 2026-12-31 | M7.1: terracotta (`brand-*`) and sage (`accent-*`) tokens in Tailwind `@theme`, a system font stack (no download, no CSP change), and a hand-drawn SVG logo, favicon and icon set. No new library. Cards are class strings in `components/ui/styles.ts` rather than a component, like the buttons. The "Available" and "Approved" badges moved from green to sage (icon and word kept) |
 
 ## Owner setup checklist
 
