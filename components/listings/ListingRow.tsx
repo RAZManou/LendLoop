@@ -5,11 +5,12 @@ import Link from "next/link";
 import { useState } from "react";
 import { ToolForm } from "@/components/listings/ToolForm";
 import { AvailabilityBadge } from "@/components/ui/AvailabilityBadge";
-import { CategoryIcon } from "@/components/ui/CategoryIcon";
+import { CardArrow } from "@/components/ui/CardArrow";
+import { CategoryCover } from "@/components/ui/CategoryIcon";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Icon } from "@/components/ui/Icon";
 import { ResultMessage } from "@/components/ui/StateMessage";
-import { badgeClass, cardClass, secondaryButtonClass } from "@/components/ui/styles";
+import { badgeClass, cardClass, interactiveCardClass, secondaryButtonClass, stretchedLinkClass } from "@/components/ui/styles";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { CATEGORY_LABELS, CONDITION_LABELS, type ToolCategory, type ToolCondition } from "@/lib/categories";
@@ -33,69 +34,68 @@ export function ListingRow({ tool }: { tool: Listing }) {
   const { run, pending, error } = useAction();
   const archived = tool.status === "archived";
 
+  // While the edit form is open, the card spans the whole row (the form
+  // needs the width) and the title stops covering it, so the form stays usable.
   return (
-    <li className={`${cardClass} p-4 ${archived ? "border-dashed" : ""}`}>
-      <div className="flex gap-4">
-        <CategoryIcon category={tool.category} />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <h3 className="font-semibold text-stone-900">
-              <Link href={`/tools/${tool._id}`} className="hover:underline focus-visible:outline-2 focus-visible:outline-brand-700">
-                {tool.name}
-              </Link>
-            </h3>
-            {archived ? (
-              <span className={`${badgeClass} bg-stone-100 text-stone-800 ring-stone-300`}>
-                <Icon name="archive" className="size-3.5" />
-                Archived
-              </span>
-            ) : (
-              <AvailabilityBadge availability={tool.availability} />
-            )}
-          </div>
-          <p className="mt-1 text-sm text-stone-600">
-            {CATEGORY_LABELS[tool.category]} · Condition: {CONDITION_LABELS[tool.condition]}
-          </p>
-          {archived && <p className="mt-1 text-sm text-stone-600">Hidden from All tools. Past loans still show it.</p>}
-        </div>
-      </div>
+    <li
+      className={`${editing ? `${cardClass} sm:col-span-2 lg:col-span-3` : `${interactiveCardClass} group`} relative flex flex-col overflow-hidden`}
+    >
+      <CategoryCover category={tool.category} muted={archived}>
+        {archived ? (
+          <span className={`${badgeClass} bg-white text-stone-800 ring-stone-300`}>
+            <Icon name="archive" className="size-3.5" />
+            Archived
+          </span>
+        ) : (
+          <AvailabilityBadge availability={tool.availability} />
+        )}
+      </CategoryCover>
+      <div className="flex flex-1 flex-col p-5">
+        <p className="text-xs font-semibold uppercase tracking-wider text-stone-500">{CATEGORY_LABELS[tool.category]}</p>
+        <h3 className="mt-1 text-lg font-bold tracking-tight text-stone-900 transition-colors duration-150 group-hover:text-brand-800">
+          <Link href={`/tools/${tool._id}`} className={editing ? "rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-brand-700" : stretchedLinkClass}>
+            {tool.name}
+          </Link>
+        </h3>
+        <p className="mt-1 text-sm text-stone-600">Condition: {CONDITION_LABELS[tool.condition]}</p>
+        {archived && <p className="mt-1 text-sm text-stone-600">Hidden from All tools. Past loans still show it.</p>}
 
-      {editing ? (
-        <div className="mt-4 border-t border-stone-200 pt-4">
-          <ToolForm
-            initial={{ name: tool.name, category: tool.category, condition: tool.condition, description: tool.description }}
-            submitLabel="Save changes"
-            onSubmit={async (values) => {
-              await update({ toolId: tool._id, ...values });
-              setEditing(false);
-            }}
-            onCancel={() => setEditing(false)}
-          />
-        </div>
-      ) : (
-        !archived && (
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button type="button" onClick={() => setEditing(true)} className={`inline-flex items-center gap-1.5 ${secondaryButtonClass}`}>
-              <Icon name="pencil" className="size-4" />
-              Edit
-            </button>
-            <button
-              type="button"
-              disabled={pending}
-              onClick={() => setConfirming(true)}
-              className={`inline-flex items-center gap-1.5 ${secondaryButtonClass}`}
-            >
-              <Icon name="archive" className="size-4" />
-              {pending ? "Archiving…" : "Archive"}
-            </button>
+        {editing ? (
+          <div className="relative mt-4 border-t border-stone-100 pt-5">
+            <ToolForm
+              initial={{ name: tool.name, category: tool.category, condition: tool.condition, description: tool.description }}
+              submitLabel="Save changes"
+              onSubmit={async (values) => {
+                await update({ toolId: tool._id, ...values });
+                setEditing(false);
+              }}
+              onCancel={() => setEditing(false)}
+            />
           </div>
-        )
-      )}
-      {error && (
-        <div className="mt-2">
-          <ResultMessage ok={false}>{error}</ResultMessage>
-        </div>
-      )}
+        ) : (
+          <div className="mt-auto flex items-end justify-between gap-3 pt-5">
+            {!archived && (
+              // `relative` lifts the buttons above the card's stretched link.
+              <div className="relative flex flex-wrap gap-2">
+                <button type="button" onClick={() => setEditing(true)} className={secondaryButtonClass}>
+                  <Icon name="pencil" className="size-4" />
+                  Edit
+                </button>
+                <button type="button" disabled={pending} onClick={() => setConfirming(true)} className={secondaryButtonClass}>
+                  <Icon name="archive" className="size-4" />
+                  {pending ? "Archiving…" : "Archive"}
+                </button>
+              </div>
+            )}
+            <CardArrow className="ml-auto" />
+          </div>
+        )}
+        {error && (
+          <div className="relative mt-3">
+            <ResultMessage ok={false}>{error}</ResultMessage>
+          </div>
+        )}
+      </div>
       <ConfirmDialog
         open={confirming}
         title="Archive this tool?"

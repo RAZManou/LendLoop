@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { OwnerLine } from "@/components/tools/OwnerLine";
 import { AvailabilityBadge } from "@/components/ui/AvailabilityBadge";
+import { CardArrow } from "@/components/ui/CardArrow";
 import { CategoryCover } from "@/components/ui/CategoryIcon";
-import { Icon } from "@/components/ui/Icon";
-import { interactiveCardClass } from "@/components/ui/styles";
+import { interactiveCardClass, stretchedLinkClass } from "@/components/ui/styles";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { CATEGORY_LABELS } from "@/lib/categories";
 
@@ -26,17 +26,13 @@ export function ToolCard({ tool }: { tool: ToolCardData }) {
       <div className="flex flex-1 flex-col p-5">
         <p className="text-xs font-semibold uppercase tracking-wider text-stone-500">{CATEGORY_LABELS[tool.category]}</p>
         <h3 className="mb-4 mt-1 text-lg font-bold tracking-tight text-stone-900 transition-colors duration-150 group-hover:text-brand-800">
-          {/* The link's ::after covers the whole card, so the card is one big
-              click target and the link's name stays the tool name. */}
-          <Link href={`/tools/${tool._id}`} className="after:absolute after:inset-0 after:rounded-card focus-visible:outline-none">
+          <Link href={`/tools/${tool._id}`} className={stretchedLinkClass}>
             {tool.name}
           </Link>
         </h3>
         <div className="mt-auto flex items-center justify-between gap-3 border-t border-stone-100 pt-4">
           <OwnerLine ownerName={tool.ownerName} isOwner={tool.isOwner} ownerIsTrustedLender={tool.ownerIsTrustedLender} />
-          <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-stone-100 text-stone-500 transition duration-200 ease-soft group-hover:bg-brand-600 group-hover:text-white">
-            <Icon name="arrowRight" className="size-4 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5" />
-          </span>
+          <CardArrow />
         </div>
       </div>
     </li>
