@@ -47,9 +47,9 @@ export function ConfirmDialog({
         event.preventDefault();
         onCancel();
       }}
-      className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-lg border border-stone-200 p-6 backdrop:bg-black/40"
+      className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-card border border-stone-200 bg-white p-6 shadow-card-hover backdrop:bg-stone-900/40"
     >
-      <h2 id={titleId} className="text-lg font-semibold">
+      <h2 id={titleId} className="text-lg font-semibold text-stone-900">
         {title}
       </h2>
       <div className="mt-2 text-sm text-stone-700">{children}</div>

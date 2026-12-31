@@ -243,7 +243,7 @@ What was run on 2026-12-31, on the commit that added this section, and what was 
 | Clean clone: `npm ci`, lint, typecheck, tests and build, with placeholder keys | Passed |
 | Clean clone: the full setup (Clerk keys, local Convex, n8n) | **Not run.** It needs real Clerk keys. Each step was run on the main checkout while the README was written, but not again in a fresh directory |
 | Hand test of the demo script, including the 43-minute terminal failure | **Not run** end to end. The check scripts cover the same failure cases without the wait |
-| Mobile layout | Checked by hand in M3.3, not re-checked here |
+| Design pass (M7.3) | Every screen checked from screenshots at 375 px and 1280 px (no sideways scroll), the tab order and focus rings of `/admin` checked with Playwright, reduced motion checked (transitions drop to 0 s), and the text colors computed against WCAG AA (lowest pair 4.6:1) |
 
 ## Production notes
 

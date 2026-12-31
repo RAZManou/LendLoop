@@ -224,7 +224,7 @@ Ticked in M6.1 from a run on 2026-12-31: `npm test` (506 tests in 23 files), `no
 - [x] **Notifications:** correct recipient for each event type; duplicate write-back returns the earlier result; retry keeps the same eventId.
 - [x] **Overdue:** only overdue loans returned; one reminder per loan per day; duplicate run creates nothing; returned loan skipped (including a return that lands between fetch and write-back).
 - [x] **Failure recovery:** a temporary failure retries and recovers; a terminal failure is visible and replayable; the n8n error workflow is shown working.
-- [ ] **UX:** mobile layout, keyboard navigation, validation messages, loading/empty/error states. *Checked by hand in M3.3, and the browser tests cover the skip link and the sign-in gates. Not re-verified in M6.1.*
+- [ ] **UX:** mobile layout, keyboard navigation, validation messages, loading/empty/error states. *Checked by hand in M3.3, and the browser tests cover the skip link and the sign-in gates. Re-checked in M7.3: mobile width on every signed-in screen, tab order and focus on `/admin`, reduced motion, contrast, and the redesigned loading, empty, error and not-found states. Validation messages were not re-checked: the owner's hand test of the demo script closes this item.*
 - [x] **Secrets:** no secrets in Git, fixtures, workflow exports or logs; `.env.example` holds placeholders only.
 
 ---

@@ -26,6 +26,7 @@ This document explains, in plain language and in detail, **how every piece of Le
    - [8f. Admin screens and the accessibility pass](#8f-admin-screens-and-the-accessibility-pass)
    - [8g. The look: design tokens and shared UI pieces](#8g-the-look-design-tokens-and-shared-ui-pieces)
    - [8h. The product screens' design](#8h-the-product-screens-design)
+   - [8i. The admin design and the final pass](#8i-the-admin-design-and-the-final-pass)
 9. [Automation part 1: the outbox](#9-automation-part-1-the-outbox)
 10. [Automation part 2: signing requests (HMAC v1)](#10-automation-part-2-signing-requests-hmac-v1)
 11. [Workflow A: request notifications, step by step](#11-workflow-a-request-notifications-step-by-step)
@@ -462,7 +463,7 @@ Result: **exactly one** approval wins. No locks are needed; serializable transac
 
 ## 8f. Admin screens and the accessibility pass
 
-`🧪 Implemented & tested` for the pure helper (`countPendingByTool`, unit tests) and the `admin.*` functions (RBAC tests since M2.3). The screens are checked by hand, and the browser tests cover the sign-in gate (§15, "Browser tests").
+`🧪 Implemented & tested` for the pure helper (`countPendingByTool`, unit tests) and the `admin.*` functions (RBAC tests since M2.3). The screens are checked by hand, and the browser tests cover the sign-in gate (§15, "Browser tests"). The M7.3 redesign of this page is in §8i.
 
 **One page, `/admin`**, wrapped in `SignedInGate` and then `AdminGate`. M3.3 changes no backend function: the screens call the `admin.*` functions of §8b. M5.3 added the Automation block below, with its two read queries.
 
@@ -524,6 +525,42 @@ M7.2 redesigns All tools, the tool page and its request form, My listings, My re
 - **Loan cards** show who, the dates and the length in days (`lengthInDays`, the same rule the server uses). An overdue loan gets a line that says what to do: the borrower is asked to bring the tool back, and the lender to confirm the return once it is back. The lender's buttons carry icons too.
 - **Form hints and results.** Field hints sit outside the `<label>` and are linked with `aria-describedby`, so a field's accessible name stays its label alone. `ToolForm` builds its IDs with `useId`, because the "list" form and an "edit" form can be on the page at once. Successes and failures now use one `ResultMessage` (a `status` or an `alert`, with an icon), instead of ✓ and ✕ characters.
 - **Not by color alone, still.** Status badges keep their word and icon. The selected chip is filled, not just colored. The notification kinds keep their label next to their icon.
+
+## 8i. The admin design and the final pass
+
+`🧪 Implemented & tested` (M7.3). The browser tests pass without a change, because no heading, label or button name they look for changed. The rest was checked with screenshots and short Playwright scripts that were not kept (see "How it was checked" below).
+
+M7.3 redesigns the admin page and the error screens, then checks the whole app. It changes only the frontend: no Convex function, schema or contract.
+
+**The admin page**
+
+- **Same parts as the product screens.** `PageHeader` at the top, then links that jump to the four blocks (All loans, Listings, Users, Automation), because the page is long. Each block has a help text under its heading, and so does each of the two Automation lists.
+- **All loans reuses `LoanCard`**, with a third view, `as="admin"`. It says "Ada borrows from Bob", has no buttons (an admin cannot answer a request), and its overdue line says the lender confirms the return. An empty filter offers "Show all statuses".
+- **Listings** show the category icon, the owner line with the trusted badge (`OwnerLine`, the same as on All tools), and the pending count.
+- **Users** show an Admin badge (a key icon, so it does not look like the trusted lender's shield) and the `TrustedBadge`.
+- **Automation** cards show the attempts, the last error and the event ID (in a monospace font, wrapped on small screens). Replay has the loop icon from the logo.
+- **Errors under a button** use `ResultMessage`, like the rest of the app, instead of a ✕ character.
+- **`Detail`** (an icon and one fact) moved from `LoanCard` to `components/ui/Detail.tsx`, because the admin cards use it too.
+- **The "not allowed" message** stays an alert, and now offers a link to All tools.
+
+**Error screens**
+
+- Both `error.tsx` files (the app-wide one and the tool page's) render one `ErrorScreen` (`components/ui/ErrorScreen.tsx`): a card with the sanitized message from `errorMessage`, a **Try again** button (Next.js's `reset`) and a way out.
+- **`app/not-found.tsx`** is new. Before, a wrong address showed Next.js's plain default page. It now shows a "Page not found" card inside the normal header and footer, with links to All tools and the home page. It is a Server Component, so it sends no JavaScript.
+
+**Fixes found by the checks**
+
+- **Clerk's user menu button had no keyboard focus ring.** Clerk's styles are not in a CSS layer, and they remove the outline. Tailwind's utilities are in `@layer utilities`, and unlayered CSS always beats layered CSS, whatever the specificity. So the ring is passed through Clerk's `appearance.elements.userButtonTrigger` with Tailwind's `!` (important) modifier.
+- **The footer links** got the same focus ring as every other link.
+- **The confirmation dialog** uses the card radius and shadow, like the rest of the app.
+
+**How it was checked**
+
+- **Mobile.** Every signed-in screen was screenshotted at 375 px and 1280 px wide, and the page width was measured at 375 px: no screen scrolls sideways. Cards go to one column, and badges and buttons wrap.
+- **Keyboard.** A script pressed Tab through `/admin` and recorded each stop and its outline: skip link, logo, nav, user menu, the four jump links, the filter, then each card's link and button, in reading order. Every stop shows a 2px outline.
+- **Reduced motion.** With `prefers-reduced-motion: reduce` emulated, a tool card's transition is 0.00001 s instead of 0.2 s.
+- **Contrast.** The text and background pairs were computed from Tailwind's oklch values and our tokens. All pass WCAG AA (4.5:1). The lowest is `stone-500` on the page background, at 4.6:1. The one lighter color (`stone-400`) is a decorative arrow icon, which is hidden from screen readers.
+- **Performance.** All client JavaScript is about 293 KiB gzipped, mostly React, Clerk and Convex. The admin screen's own code is about 7 KiB gzipped. CSS is about 6 KiB gzipped. Nothing else is downloaded: the font is the system's own, and the only image is the SVG favicon.
 
 ---
 

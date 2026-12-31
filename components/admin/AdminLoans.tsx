@@ -1,13 +1,11 @@
 "use client";
 
 import { useQuery } from "convex/react";
-import Link from "next/link";
 import { useState } from "react";
-import { LoanStatusBadge } from "@/components/ui/LoanStatusBadge";
+import { LoanCard } from "@/components/loans/LoanCard";
 import { EmptyMessage, LoadingMessage } from "@/components/ui/StateMessage";
-import { fieldClass } from "@/components/ui/styles";
+import { fieldClass, labelClass, secondaryButtonClass } from "@/components/ui/styles";
 import { api } from "@/convex/_generated/api";
-import { formatDate } from "@/lib/loanForm";
 
 const ALL = "all";
 type Filter = "pending" | "approved" | "declined" | "returned" | typeof ALL;
@@ -19,10 +17,14 @@ export function AdminLoans() {
 
   return (
     <section aria-labelledby="admin-loans">
-      <h2 id="admin-loans" className="mb-3 text-xl font-semibold">
+      <h2 id="admin-loans" className="text-xl font-semibold">
         All loans
       </h2>
-      <label className="mb-4 flex max-w-xs flex-col gap-1 text-sm font-medium">
+      <p className="mb-4 mt-1 max-w-prose text-sm text-stone-600">
+        Every request on the platform. This view is read-only: only the lender approves, declines or confirms a
+        return.
+      </p>
+      <label className={`mb-4 max-w-xs ${labelClass}`}>
         Status
         <select value={status} onChange={(event) => setStatus(event.target.value as Filter)} className={fieldClass}>
           <option value={ALL}>All statuses</option>
@@ -35,7 +37,19 @@ export function AdminLoans() {
       {loans === undefined ? (
         <LoadingMessage>Loading loans…</LoadingMessage>
       ) : loans.length === 0 ? (
-        <EmptyMessage>{status === ALL ? "No loans yet." : "No loans with this status."}</EmptyMessage>
+        status === ALL ? (
+          <EmptyMessage>No loans yet. They appear here as soon as a neighbor requests a tool.</EmptyMessage>
+        ) : (
+          <EmptyMessage
+            action={
+              <button type="button" onClick={() => setStatus(ALL)} className={secondaryButtonClass}>
+                Show all statuses
+              </button>
+            }
+          >
+            No loans with this status.
+          </EmptyMessage>
+        )
       ) : (
         <>
           <p aria-live="polite" className="mb-3 text-sm text-stone-600">
@@ -43,27 +57,7 @@ export function AdminLoans() {
           </p>
           <ul className="grid gap-3 sm:grid-cols-2">
             {loans.map((loan) => (
-              <li key={loan._id} className="rounded-lg border border-stone-200 bg-white p-4">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <h3 className="font-medium">
-                    <Link href={`/tools/${loan.toolId}`} className="hover:underline">
-                      {loan.toolName}
-                    </Link>
-                  </h3>
-                  <LoanStatusBadge status={loan.status} isOverdue={loan.isOverdue} />
-                </div>
-                <p className="mt-1 text-sm text-stone-600">
-                  {loan.borrowerName} borrows from {loan.lenderName}
-                </p>
-                <p className="text-sm text-stone-600">
-                  {formatDate(loan.startDate)} to {formatDate(loan.endDate)}
-                </p>
-                {loan.status === "declined" && (
-                  <p className="text-sm text-stone-600">
-                    {loan.declineReason === "listing_removed" ? "The listing was removed." : "The lender declined this request."}
-                  </p>
-                )}
-              </li>
+              <LoanCard key={loan._id} loan={loan} as="admin" />
             ))}
           </ul>
         </>
