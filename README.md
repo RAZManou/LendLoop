@@ -78,16 +78,18 @@ Requires Docker with the Compose plugin. n8n 3.7.6, its Code-node runner and a w
    printf 'LENDLOOP_TO_N8N_SECRET=%s\nN8N_REQUEST_EVENTS_WEBHOOK_URL=http://127.0.0.1:5680/webhook/lendloop/request-events\n' "$(openssl rand -hex 32)" >> .env.convex
    npm run setup:convex-env
    ```
-4. Load the two signing secrets and Workflow A into n8n, and publish it. The script reads the secrets from `.env.convex`, so both sides hold the same values, and it restarts n8n (wait about 30 seconds afterwards). Run it again after changing a secret or the workflow file:
+4. Load the two signing secrets and the three workflows (A, B and the error workflow) into n8n, and publish them. The script reads the secrets from `.env.convex`, so both sides hold the same values, and it restarts n8n (wait about 30 seconds afterwards). Run it again after changing a secret or the workflow file:
    ```sh
    node scripts/setup-n8n.mjs
    ```
    It points n8n at the Convex URL from `NEXT_PUBLIC_CONVEX_SITE_URL` in `.env.local`, using `host.docker.internal` for a local deployment. For another deployment, set `N8N_CONVEX_SITE_URL=https://<name>.convex.site` before the command.
-5. Optional checks. The spike checks raw bytes, HMAC and the container → host path. The Workflow A check sends signed, tampered, stale and oversized requests to n8n and makes a fake Convex fail in several ways (503, dropped connection, 404), to prove the retries. It restarts n8n twice and takes about a minute:
+5. Optional checks. The spike checks raw bytes, HMAC and the container → host path. The Workflow A check sends signed, tampered, stale and oversized requests to n8n and makes a fake Convex fail in several ways (503, dropped connection, 404), to prove the retries. The Workflow B check does the same for the overdue run (pagination, batches of 10, per-loan retries, a loan that keeps failing) and shows the error workflow reporting a failed run of A or B. Each restarts n8n twice and puts your Convex URL back at the end. A takes about a minute, B a few minutes:
    ```sh
    node n8n/spike/run-spike.mjs
    node n8n/check-workflow-a.mjs
+   node n8n/check-workflow-b.mjs
    ```
+6. The error workflow is linked to A and B in the exported files (`settings.errorWorkflow`), and the setup script publishes it, because n8n only runs a published error workflow. If you rebuild the workflows by hand in the editor, set **Settings → Error workflow** on each of them to *LendLoop – Error reporter*.
 
 **Try the delivery by hand.** With `docker compose up -d` and `npm run dev` running, approve a request on `/slice` as the lender. The `loan.approved` row should go from `pending` to `delivered`, and the borrower's Notifications page shows "Your request for … was approved." To see the retry and recovery, stop n8n (`docker compose stop n8n`), approve another request, and watch the row stay `pending`. Start n8n again (`docker compose start n8n`): within the backoff (30 s, then 2 min, 8 min, 32 min) or at the latest the next 5-minute recovery run, it is delivered, and the borrower gets exactly one notification.
 

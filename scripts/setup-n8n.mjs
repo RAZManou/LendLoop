@@ -1,5 +1,6 @@
-// Loads the two signing secrets and Workflow A into the running n8n container
-// and publishes the workflow (docs/automation-contracts.md §1 and §5).
+// Loads the two signing secrets and the three workflows (A, B and the error
+// workflow) into the running n8n container and publishes all three
+// (docs/automation-contracts.md §1 and §5).
 //
 // Usage (the Compose stack must be up: `docker compose up -d`):
 //   node scripts/setup-n8n.mjs
@@ -14,8 +15,12 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const WORKFLOW_FILE = "n8n/workflows/workflow-a-request-notifications.json";
-const WORKFLOW_ID = "lendloopWorkflowA1";
+// The error workflow comes first: Workflows A and B name it in their settings.
+const WORKFLOWS = [
+  { file: "n8n/workflows/error-workflow.json", id: "lendloopErrorFlow1", publish: true },
+  { file: "n8n/workflows/workflow-a-request-notifications.json", id: "lendloopWorkflowA1", publish: true },
+  { file: "n8n/workflows/workflow-b-overdue-reminders.json", id: "lendloopWorkflowB1", publish: true },
+];
 
 function readEnvFile(path) {
   const values = {};
@@ -45,17 +50,19 @@ if (!siteUrl) {
 }
 siteUrl = siteUrl.replace(/\/$/, "").replace(/\/\/(127\.0\.0\.1|localhost)/, "//host.docker.internal");
 
-const workflows = JSON.parse(readFileSync(WORKFLOW_FILE, "utf8"));
-for (const node of workflows[0].nodes) {
-  if (node.name === "Config") {
-    node.parameters.assignments.assignments[0].value = siteUrl;
+const workflows = WORKFLOWS.map(({ file }) => JSON.parse(readFileSync(file, "utf8"))[0]);
+for (const workflow of workflows) {
+  for (const node of workflow.nodes) {
+    if (node.name === "Config") {
+      node.parameters.assignments.assignments[0].value = siteUrl;
+    }
   }
 }
 
 const dir = mkdtempSync(join(tmpdir(), "lendloop-n8n-"));
 try {
   const credFile = join(dir, "credentials.json");
-  const workflowFile = join(dir, "workflow.json");
+  const workflowFile = join(dir, "workflows.json");
   writeFileSync(
     credFile,
     JSON.stringify([
@@ -66,18 +73,21 @@ try {
   );
   writeFileSync(workflowFile, JSON.stringify(workflows));
   compose("cp", credFile, "n8n:/tmp/lendloop-credentials.json");
-  compose("cp", workflowFile, "n8n:/tmp/lendloop-workflow.json");
+  compose("cp", workflowFile, "n8n:/tmp/lendloop-workflows.json");
   try {
     n8n("import:credentials", "--input=/tmp/lendloop-credentials.json");
-    n8n("import:workflow", "--input=/tmp/lendloop-workflow.json");
+    n8n("import:workflow", "--input=/tmp/lendloop-workflows.json");
   } finally {
-    compose("exec", "-T", "n8n", "rm", "-f", "/tmp/lendloop-credentials.json", "/tmp/lendloop-workflow.json");
+    compose("exec", "-T", "n8n", "rm", "-f", "/tmp/lendloop-credentials.json", "/tmp/lendloop-workflows.json");
   }
-  n8n("publish:workflow", `--id=${WORKFLOW_ID}`);
+  // n8n only runs a published error workflow ("not active and cannot be executed" otherwise).
+  for (const { id, publish } of WORKFLOWS) {
+    if (publish) n8n("publish:workflow", `--id=${id}`);
+  }
   // Publishing is only picked up by a running n8n after a restart.
   compose("restart", "n8n");
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
-console.log(`Workflow A imported and published. n8n will call Convex at ${siteUrl}.`);
+console.log(`Workflows A, B and the error workflow imported and published. n8n will call Convex at ${siteUrl}.`);
 console.log("Wait about 30 seconds for n8n to restart before sending events.");

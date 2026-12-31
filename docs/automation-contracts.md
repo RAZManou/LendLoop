@@ -1,6 +1,6 @@
 # LendLoop — Automation Contracts (v1)
 
-> Status: the n8n → Convex half (signing library, the four endpoints, nonce purge) is implemented and contract-tested (M4.1). The Convex → n8n half (sender, retry, recovery, replay) and Workflow A are implemented and tested (M4.2). Workflow B and the error workflow are M4.3. Any change to the wire format means a version bump (`v2=`).
+> Status: the n8n → Convex half (signing library, the four endpoints, nonce purge) is implemented and contract-tested (M4.1). The Convex → n8n half (sender, retry, recovery, replay) and Workflow A are implemented and tested (M4.2). Workflow B and the error workflow are implemented and checked against the real n8n (M4.3). Any change to the wire format means a version bump (`v2=`).
 
 ## 1. Signing protocol v1
 
@@ -240,12 +240,18 @@ stateDiagram-v2
   - `2xx` continues.
   - `408`, `429` and `5xx`, and network errors, are retried up to 3 times with a 2 s → 4 s → 8 s wait.
   - Any other `4xx` goes to **Stop and Error** straight away (non-retryable), which fires the error workflow.
-- **Workflow A** (`n8n/workflows/workflow-a-request-notifications.json`) answers the Convex webhook through **Respond to Webhook** only after the write-back returned 2xx. When the retries are used up it answers `503`, so Convex retries the event. When Convex rejects the write-back (non-retryable) it answers `422`, so Convex fails the event at once. Both then run a **Stop and Error** node, which is what fires the error workflow (M4.3).
+- **Workflow A** (`n8n/workflows/workflow-a-request-notifications.json`) answers the Convex webhook through **Respond to Webhook** only after the write-back returned 2xx. When the retries are used up it answers `503`, so Convex retries the event. When Convex rejects the write-back (non-retryable) it answers `422`, so Convex fails the event at once. Both then run a **Stop and Error** node, which is what fires the error workflow.
   - Every write-back attempt, including each retry, goes back through the signing nodes, so it has a new nonce, timestamp and signature, and the same `eventId`.
   - A 2xx whose body is not `delivered` or `duplicate` is treated as non-retryable, not as success.
-- **Workflow B** runs on a Schedule Trigger at **07:00 UTC daily** (`GENERIC_TIMEZONE=UTC`, and the workflow timezone is also set to UTC). It also has a **Manual Trigger** branch for testing on demand, and processes items in batches of 10.
-- **Error workflow:**
-  - It uses an Error Trigger, then a sanitize Code node, then a signed POST to `/automation/workflow-failures`.
-  - It is linked in each workflow's **Settings → Error workflow** after import. The README documents this, because the association may not survive import.
-  - n8n does not fire the Error Trigger for manual executions. Failure handling is therefore shown through the **production** webhook and schedule paths, with Convex dev-only fault injection (`LENDLOOP_FAULT_INJECTION=notifications:503:2`), which is off by default and refused when unset.
+- **Workflow B** (`n8n/workflows/workflow-b-overdue-reminders.json`) runs on a Schedule Trigger at **07:00 UTC daily** (`GENERIC_TIMEZONE=UTC`, and the workflow timezone is also set to UTC). It also has a **Manual Trigger** branch for testing on demand.
+  - **Fetch:** it asks `/automation/overdue/list` for pages of 50 and follows `nextCursor` until it is `null`. Each page is retried by the rule above. A page that is not well-formed (a 2xx with a wrong shape) is a failure, not a success.
+  - **Write-back:** it builds one reminder per loan and processes them with Loop Over Items in batches of 10, so at most 10 requests are in flight. The text is composed in n8n from fields Convex returned: `Reminder: <toolName> was due back on <endDate>. It is <n> day(s) overdue.` (at most 120 + 80 characters, well under the 500 bound). Each loan is signed, sent and retried **on its own**: a loan that fails does not hold back the others, and only the loans that failed are retried.
+  - **Verdicts:** `recorded`, `duplicate` and `skipped` are all normal answers. Anything else is `failed` after the retry rule.
+  - **End of run:** if at least one loan failed, the run ends with one **Stop and Error** (`N of M reminders failed`), so the error workflow fires once per run, not once per loan. A failed run is safe to repeat the same day: loans already reminded answer `duplicate`.
+  - The Stop and Error messages hold counts and HTTP status codes only, never loan or user data.
+- **Error workflow** (`n8n/workflows/error-workflow.json`):
+  - It uses an Error Trigger, then a sanitize Code node, then a signed POST to `/automation/workflow-failures`, retried by the same rule. If the report itself cannot be delivered, the error workflow ends in a Stop and Error, visible in n8n's execution list.
+  - **Sanitize** keeps four fields: workflow name (≤ 120), execution ID (≤ 64), last node (≤ 120) and message (≤ 500). Links are replaced by `[url]` and white space is collapsed. The stack trace and the data of the failed execution are never read. An empty field becomes `unknown`, so Convex still accepts the report.
+  - **Linking:** Workflows A and B name it in their `settings.errorWorkflow`. The IDs are fixed (`lendloopErrorFlow1`), so the link survives `import:workflow`. n8n only runs a **published** error workflow, so `scripts/setup-n8n.mjs` publishes it too.
+  - n8n does not fire the Error Trigger for manual executions of the editor. Failure handling is therefore shown through production-style runs. The check scripts use a **fake Convex** that answers 503 or 4xx on demand (no failure switch exists in the Convex code). Workflow A runs through its real webhook, and Workflow B through `n8n execute`, which counts as a production run.
 - **Secrets** live only in n8n Crypto credentials. Exported JSON contains credential **references** (names or IDs) and no secret values; a CI check enforces this.

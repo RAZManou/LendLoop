@@ -43,6 +43,14 @@ const server = http.createServer((req, res) => {
   req.on("end", () => {
     const body = Buffer.concat(chunks);
     const h = req.headers;
+    // Since M4.3 a failed run also fires the error workflow, which reports to this
+    // endpoint. Those reports are not write-backs, so they are answered apart
+    // (check-workflow-b.mjs is the one that checks them).
+    if (req.url === "/automation/workflow-failures") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ status: "recorded" }));
+      return;
+    }
     const signatureOk =
       h["x-lendloop-signature"] === sign(OUTBOUND_SECRET, req.url, h["x-lendloop-timestamp"], h["x-lendloop-nonce"], body) &&
       Math.abs(Date.now() / 1000 - Number(h["x-lendloop-timestamp"])) <= 300;
